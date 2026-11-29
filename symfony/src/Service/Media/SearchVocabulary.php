@@ -37,6 +37,9 @@ final class SearchVocabulary
         return self::KEY_PREFIX . ($this->tmdb->getLocale() ?: 'default');
     }
 
+    /** Pages allowed to come back empty before the whole build counts as failed. */
+    private const MAX_FAILED_PAGES = 2;
+
     /** @return list<array{label: string, popularity: float}> never fetches */
     public function read(): array
     {
