@@ -53,6 +53,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Complete Italian interface translation for 1.3.0, including Search, the simplified setup wizard, redesigned Services settings, Bazarr, Tracearr and Emby; selectable in setup and admin language settings.
 - Italian (`it-IT`) TMDb metadata language, selectable and saved from the admin language settings.
+### Fixed
+- **Prowlarr manual search returned nothing (and flagged Prowlarr down) when indexers were slow.** A search fans out to every enabled indexer and only answers once the slowest has replied — 7–20 s with a dozen indexers — but it went through the client's default 8 s timeout, so most searches came back empty, and the read timeout also opened the cross-request circuit breaker, showing Prowlarr as down everywhere for the breaker window. Search now gets a 90 s budget (`ProwlarrClient::SEARCH_TIMEOUT`), and, as for Radarr/Sonarr since #41, a read timeout after a successful connect fails only that call instead of opening the breaker.
 
 ## [1.3.0] - 2026-10-21
 
