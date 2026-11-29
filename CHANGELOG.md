@@ -46,6 +46,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Dedicated cache pool for stale-while-revalidate datasets** (Bazarr, library, search vocabulary, app version): saving settings cleared the whole app cache and threw them all away.
 - **Discover and About read the shared library cache** instead of fetching the full Radarr/Sonarr libraries on every request.
 - **TMDb client has a circuit breaker**, the vocabulary refresher stops after repeated failures, partial dashboard results are no longer cached for 5 minutes, and the Houndarr widget's 45 s memo survives worker-mode resets.
+### Added
+- **"Ends at" on live Plex session cards.** Each now-playing card (dashboard widget, Plex Activity page, Tracearr page) shows when the stream will finish, in your display time zone and clock format, like Tautulli 2.19's "Ends At". Live TV and sessions without a known position show nothing. EN + FR.
 
 ## [1.3.0] - 2026-10-21
 
