@@ -55,6 +55,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Italian (`it-IT`) TMDb metadata language, selectable and saved from the admin language settings.
 ### Fixed
 - **Prowlarr manual search returned nothing (and flagged Prowlarr down) when indexers were slow.** A search fans out to every enabled indexer and only answers once the slowest has replied — 7–20 s with a dozen indexers — but it went through the client's default 8 s timeout, so most searches came back empty, and the read timeout also opened the cross-request circuit breaker, showing Prowlarr as down everywhere for the breaker window. Search now gets a 90 s budget (`ProwlarrClient::SEARCH_TIMEOUT`), and, as for Radarr/Sonarr since #41, a read timeout after a successful connect fails only that call instead of opening the breaker.
+### Fixed
+- **qBittorrent behind a reverse proxy (#10 follow-up).** With URL set and username/password empty, the qBittorrent page redirected to Settings because the route guard still required a username; it now only requires the URL, like `HealthService::isConfigured()`. The settings "Test" also failed behind qui: its probe sent a `Referer` that the proxy forwards to qBittorrent, whose CSRF check answers 401 to a foreign Referer. The reverse-proxy probe no longer sends one, matching `QBittorrentClient`.
 
 ## [1.3.0] - 2026-10-21
 
