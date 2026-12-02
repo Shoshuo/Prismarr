@@ -93,6 +93,9 @@ class AdminSettingsController extends AbstractController
         'gluetun' => [
             ['key' => 'gluetun_url',      'type' => 'text',     'label' => 'admin.field.url'],
             ['key' => 'gluetun_api_key',  'type' => 'password', 'label' => 'admin.field.api_key_if_protected'],
+            // Alternative to the key for a control-server role with auth = "basic".
+            ['key' => 'gluetun_user',     'type' => 'text',     'label' => 'admin.field.username_if_protected', 'clearable' => true],
+            ['key' => 'gluetun_password', 'type' => 'password', 'label' => 'admin.field.password_if_protected', 'clearable' => true],
         ],
         'tautulli' => [
             ['key' => 'tautulli_url',     'type' => 'text',     'label' => 'admin.field.url',     'placeholder' => 'http://host.docker.internal:8181'],
@@ -586,6 +589,7 @@ class AdminSettingsController extends AbstractController
             'bazarr'                                     => ['bazarr_url', 'bazarr_api_key'],
             'tracearr'                                   => ['tracearr_url', 'tracearr_api_key'],
             'emby'                                       => ['emby_url', 'emby_api_key'],
+            'gluetun'                                    => ['gluetun_url', 'gluetun_api_key', 'gluetun_user', 'gluetun_password'],
             default                                      => [],
         };
         $overrides = [];

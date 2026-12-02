@@ -14,6 +14,7 @@ use App\Service\Media\SonarrClient;
 use App\Service\Media\TautulliClient;
 use App\Service\Media\TracearrClient;
 use App\Service\Media\EmbyClient;
+use App\Service\Media\GluetunClient;
 use App\Service\Media\TmdbClient;
 use App\Service\Media\TransmissionClient;
 use App\Service\Media\Usenet\NzbgetClient;
@@ -88,6 +89,9 @@ class HealthService implements ResetInterface
         private readonly ?TracearrClient $tracearr = null,
         // Emby (current playback activity) — same nullable + last convention.
         private readonly ?EmbyClient       $emby = null,
+        // Gluetun (VPN control server) — only for its "Test connection"
+        // (diagnoseGluetun()); same nullable + last convention.
+        private readonly ?GluetunClient    $gluetun = null,
     ) {}
 
     /**
@@ -408,6 +412,12 @@ class HealthService implements ResetInterface
      */
     public function diagnose(string $service, ?array $overrides = null): array
     {
+        // Gluetun has its own probe: it can log in with an API key, a
+        // username/password or both, and "logged in" still isn't "VPN up".
+        if ($service === 'gluetun') {
+            return $this->diagnoseGluetun($overrides);
+        }
+
         if ($this->config === null && $overrides === null) {
             return ['ok' => false, 'category' => 'unknown', 'http' => null];
         }
@@ -434,6 +444,54 @@ class HealthService implements ResetInterface
         );
 
         return $this->diagnoseFromResponse($resp, $service);
+    }
+
+    /**
+     * Gluetun's "Test connection": asks the control server for the public IP
+     * and VPN status with the typed values (GluetunClient::withOverrides(),
+     * the saved client is left alone). Categories as diagnose(), plus
+     * vpn_stopped: Gluetun answered, but its VPN isn't running.
+     *
+     * @param array<string, ?string>|null $overrides
+     * @return array{ok: bool, category: string, http: ?int}
+     */
+    private function diagnoseGluetun(?array $overrides): array
+    {
+        $typedUrl = trim((string) ($overrides['gluetun_url'] ?? ''));
+        $savedUrl = (string) ($this->config?->get('gluetun_url') ?? '');
+        if ($this->gluetun === null || ($typedUrl === '' && $savedUrl === '')) {
+            return ['ok' => false, 'category' => 'unconfigured', 'http' => null];
+        }
+        // Same SSRF guard as every other service's Test (httpProbe()): HTTP(S)
+        // only, no link-local / cloud-metadata targets. Never probed if blocked.
+        if ($typedUrl !== '' && self::urlBlockedReason($typedUrl) !== null) {
+            return ['ok' => false, 'category' => 'network', 'http' => null];
+        }
+
+        $client = $overrides !== null ? $this->gluetun->withOverrides($overrides) : $this->gluetun;
+        try {
+            $vpn = $client->getSummary();
+        } catch (\Throwable) {
+            return ['ok' => false, 'category' => 'network', 'http' => null];
+        }
+
+        $http = is_int($vpn['http'] ?? null) ? $vpn['http'] : null;
+        if (!($vpn['ok'] ?? false)) {
+            $category = match (true) {
+                ($vpn['error'] ?? null) === 'auth'        => 'auth',
+                ($vpn['error'] ?? null) === 'unreachable' => 'network',
+                $http === 404                             => 'not_found',
+                $http !== null && $http >= 500            => 'server_error',
+                default                                   => 'unknown',
+            };
+            return ['ok' => false, 'category' => $category, 'http' => $http];
+        }
+
+        $status = $vpn['status'] ?? null;
+        if (is_string($status) && $status !== 'running') {
+            return ['ok' => false, 'category' => 'vpn_stopped', 'http' => 200];
+        }
+        return ['ok' => true, 'category' => 'ok', 'http' => 200];
     }
 
     /**

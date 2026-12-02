@@ -256,6 +256,7 @@ setup:
       server_error: Service error (5xx)
       unconfigured: Fill in the URL and credentials first
       unknown: Unexpected response
+      vpn_stopped: Gluetun answered, but the VPN is not running
 
 home:
   welcome:
@@ -889,6 +890,8 @@ admin:
     username: Username
     password: Password
     api_key_if_protected: 'API key (if protected)'
+    username_if_protected: 'Username (if password-protected)'
+    password_if_protected: 'Password (if password-protected)'
     clear: Clear
     tmdb:
       api_key: v3 API key
@@ -962,6 +965,7 @@ admin:
       server_error: 'Service error ({http}) — check service logs'
       host_whitelist: 'SABnzbd refused the hostname — add it to host_whitelist in SABnzbd''s Config → General'
       unknown: 'Unexpected response ({http})'
+      vpn_stopped: 'Logged in to Gluetun, but the VPN is not running — check the Gluetun logs'
   export:
     encode_failed: Cannot encode.
   import:
@@ -3554,6 +3558,7 @@ qbittorrent:
     sync_title_match: 'qBit is listening on the Gluetun forwarded port'
     sync_title_desync_tpl: "Gluetun port-update did not push port __VPN__ to qBit (currently __QBT__)"
     sync_title_unknown: 'Port forwarding or qBit unavailable'
+    port_refused: 'Gluetun refused the forwarded-port request: add GET /v1/portforward to the routes of the Gluetun role Prismarr uses'
   session:
     label: Session
     ratio: Ratio
@@ -5747,3 +5752,12 @@ flash:
     mismatch: The two new passwords don't match.
   csrf:
     invalid: Invalid CSRF token.
+# Why the Gluetun VPN card's dot is red (qBittorrent page). __CODE__ = HTTP status.
+vpn_card:
+  connected: 'Connected to Gluetun'
+  error_auth: 'Login refused'
+  error_unreachable: 'Gluetun unreachable'
+  error_http: 'Gluetun error (HTTP __CODE__)'
+  hint_auth: 'Gluetun answered HTTP __CODE__. Check the username and password (or API key) in Settings → Gluetun, and that the Gluetun role allows GET /v1/publicip/ip, /v1/vpn/status and /v1/portforward.'
+  hint_unreachable: 'Prismarr could not connect to Gluetun. Check the Gluetun URL in Settings (usually http://gluetun:8000) and that the control server port is reachable from Prismarr.'
+  hint_http: 'Gluetun answered HTTP __CODE__ to the public IP request.'

@@ -114,13 +114,11 @@
                 {% endfor %}
               </div>
               <div class="svc-actions">
-                {% if id != 'gluetun' %}
-                  {# Gluetun has no health probe (HealthService::probeFor()). #}
-                  <button type="button" class="btn btn-sm btn-outline-secondary admin-settings-test" data-service="{{ id }}">
-                    {{ ico.icon('bolt', '', 14) }}
-                    <span data-service-test-label="{{ id }}">{{ 'admin.services.test'|trans }}</span>
-                  </button>
-                {% endif %}
+                {# Gluetun included: HealthService::diagnoseGluetun(). #}
+                <button type="button" class="btn btn-sm btn-outline-secondary admin-settings-test" data-service="{{ id }}">
+                  {{ ico.icon('bolt', '', 14) }}
+                  <span data-service-test-label="{{ id }}">{{ 'admin.services.test'|trans }}</span>
+                </button>
                 <span class="flex-fill"></span>
                 {% if connected %}
                   {# Remove: empties the fields here and sends _remove_<id>=1 so the
