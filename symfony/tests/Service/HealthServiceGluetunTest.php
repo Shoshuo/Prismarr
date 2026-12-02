@@ -90,7 +90,7 @@ class HealthServiceGluetunTest extends TestCase
 
     public function testProbesTheTypedValues(): void
     {
-        $typed = ['gluetun_url' => 'http://typed:8000', 'gluetun_user' => 'bob', 'gluetun_password' => 'pw'];
+        $typed = ['gluetun_url' => 'http://192.0.2.20:8000', 'gluetun_user' => 'bob', 'gluetun_password' => 'pw'];
         $result = $this->make(self::UP)->diagnose('gluetun', $typed);
 
         $this->assertSame($typed, $this->overridesSeen);
@@ -99,7 +99,7 @@ class HealthServiceGluetunTest extends TestCase
 
     public function testATypedUrlIsEnoughWhenNothingIsSaved(): void
     {
-        $result = $this->make(null)->diagnose('gluetun', ['gluetun_url' => 'http://gluetun:8000']);
+        $result = $this->make(null)->diagnose('gluetun', ['gluetun_url' => 'http://192.0.2.10:8000']);
 
         $this->assertSame(['ok' => true, 'category' => 'ok', 'http' => 200], $result);
     }
