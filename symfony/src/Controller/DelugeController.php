@@ -5,6 +5,7 @@ namespace App\Controller;
 use App\Controller\Concerns\ApiClientErrorTrait;
 use App\Service\ConfigService;
 use App\Service\Media\DelugeClient;
+use App\Service\Media\GluetunClient;
 use App\Service\Media\TorrentResolverService;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -27,7 +28,50 @@ class DelugeController extends AbstractController
         private readonly ConfigService $config,
         private readonly LoggerInterface $logger,
         private readonly TranslatorInterface $translator,
+        // Optional: Gluetun VPN card. Last and nullable so callers that predate it still build.
+        private readonly ?GluetunClient $gluetun = null,
     ) {}
+
+    /**
+     * Gluetun VPN card data, or null when Gluetun is not configured (no card).
+     * Gluetun being down or refusing the login still yields a card (ok=false),
+     * so the admin sees a red dot instead of a card that silently vanished.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function vpnCard(): ?array
+    {
+        if ($this->gluetun === null || ($this->config->get('gluetun_url') ?? '') === '') {
+            return null;
+        }
+        $summary = $this->gluetun->getSummary();
+
+        $delugePort = null;
+        try {
+            $delugePort = $this->deluge->getListenPort();
+        } catch (\Throwable $e) {
+            $this->logger->warning('Deluge getListenPort failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
+        }
+        $forwarded = $summary['forwarded_port'] ?? null;
+
+        return array_merge($summary, [
+            'configured'  => true,
+            'deluge_port' => $delugePort,
+            'port_sync'   => $forwarded !== null && $delugePort !== null ? $forwarded === $delugePort : null,
+        ]);
+    }
+
+    /** Polled every 30 s by the VPN card. */
+    #[Route('/api/vpn', name: 'api_vpn', methods: ['GET'])]
+    public function apiVpn(): JsonResponse
+    {
+        try {
+            return $this->json($this->vpnCard() ?? ['configured' => false]);
+        } catch (\Throwable $e) {
+            $this->logger->warning('Deluge VPN card failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
+            return $this->json(['configured' => true, 'ok' => false, 'port_sync' => null]);
+        }
+    }
 
     /** Lightweight endpoint for the global poll (sidebar badge + toasts). */
     #[Route('/api/poll-summary', name: 'api_poll_summary', methods: ['GET'])]
@@ -84,11 +128,19 @@ class DelugeController extends AbstractController
             $this->logger->warning('Deluge index failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
         }
 
+        $vpn = null;
+        try {
+            $vpn = $this->vpnCard();
+        } catch (\Throwable $e) {
+            $this->logger->warning('Deluge VPN card failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
+        }
+
         return $this->render('deluge/index.html.twig', [
             'torrents'    => $torrents,
             'stats'       => $stats,
             'categories'  => $categories,
             'error'       => $error,
+            'vpn'         => $vpn,
             'service_url' => $this->config->get('deluge_url'),
         ]);
     }
