@@ -4,6 +4,7 @@ namespace App\Controller;
 
 use App\Service\ConfigService;
 use App\Service\HealthService;
+use App\Service\Media\GluetunClient;
 use App\Service\Media\Usenet\NzbgetClient;
 use App\Service\Media\Usenet\SabnzbdClient;
 use App\Service\Media\Usenet\UsenetClientInterface;
@@ -61,11 +62,39 @@ class UsenetController extends AbstractController
         private readonly LoggerInterface $logger,
         private readonly TranslatorInterface $translator,
         private readonly CacheInterface $cache,
+        // Optional: Gluetun VPN strip. Last and nullable so callers that predate it still build.
+        private readonly ?GluetunClient $gluetun = null,
     ) {}
 
     private function client(string $kind): UsenetClientInterface
     {
         return $kind === 'nzbget' ? $this->nzbget : $this->sabnzbd;
+    }
+
+    /**
+     * Gluetun VPN strip data, or null when Gluetun is not configured (no strip).
+     * No port check here: Usenet downloads don't need a forwarded port.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function vpnCard(): ?array
+    {
+        if ($this->gluetun === null || ($this->config->get('gluetun_url') ?? '') === '') {
+            return null;
+        }
+        return ['configured' => true] + $this->gluetun->getSummary();
+    }
+
+    /** Polled every 30 s by the VPN strip. */
+    #[Route('/api/vpn', name: 'api_vpn', methods: ['GET'])]
+    public function apiVpn(string $client): JsonResponse
+    {
+        try {
+            return $this->json($this->vpnCard() ?? ['configured' => false]);
+        } catch (\Throwable $e) {
+            $this->logger->warning('Usenet VPN strip failed', ['client' => $client, 'exception' => $e::class, 'message' => $e->getMessage()]);
+            return $this->json(['configured' => true, 'ok' => false, 'error' => null]);
+        }
     }
 
     #[Route('', name: 'index')]
@@ -153,7 +182,17 @@ class UsenetController extends AbstractController
             }
         }
 
+        // Gluetun VPN strip — also shown above the "unreachable" banner, since
+        // a dead VPN is a common reason for the client being unreachable.
+        $vpn = null;
+        try {
+            $vpn = $this->vpnCard();
+        } catch (\Throwable $e) {
+            $this->logger->warning('Usenet VPN strip failed', ['client' => $client, 'exception' => $e::class, 'message' => $e->getMessage()]);
+        }
+
         return $this->render('usenet/index.html.twig', [
+            'vpn'            => $vpn,
             'client'         => $client,
             'client_label'   => $label,
             'error'          => $reason !== null,

@@ -1366,6 +1366,7 @@
         tautulli:    ['tautulli_url', 'tautulli_api_key'],
         tracearr:    ['tracearr_url', 'tracearr_api_key'],
         emby:        ['emby_url', 'emby_api_key'],
+        gluetun:     ['gluetun_url', 'gluetun_api_key', 'gluetun_user', 'gluetun_password'],
       };
       // Per-service test buttons (TMDb, Prowlarr, Jellyseerr, qBit). Same
       // state-driven look as the per-instance Test (button colour + label
@@ -1529,6 +1530,7 @@
         server_error: {{ 'setup.test.category.server_error'|trans|json_encode|raw }},
         unconfigured: {{ 'setup.test.category.unconfigured'|trans|json_encode|raw }},
         unknown:      {{ 'setup.test.category.unknown'|trans|json_encode|raw }},
+        vpn_stopped:  {{ 'setup.test.category.vpn_stopped'|trans|json_encode|raw }},
       };
       function setInstanceTestBtnState(btn, state, opts) {
         opts = opts || {};

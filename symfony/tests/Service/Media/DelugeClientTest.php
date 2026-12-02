@@ -129,6 +129,32 @@ class DelugeClientTest extends TestCase
         $this->assertSame(500.0, $this->invokeStatic('bytesToKib', 512000));
     }
 
+    /**
+     * core.get_listen_port answers the port libtorrent actually bound (an
+     * int). Anything that is not a valid TCP port means "unknown", so the
+     * VPN card shows "—" instead of a false out-of-sync badge.
+     *
+     * @return iterable<string, array{mixed, ?int}>
+     */
+    public static function listenPorts(): iterable
+    {
+        yield 'int port'        => [51413, 51413];
+        yield 'numeric string'  => ['6881', 6881];
+        yield 'zero (unbound)'  => [0, null];
+        yield 'out of range'    => [70000, null];
+        yield 'negative'        => [-1, null];
+        yield 'null (failed)'   => [null, null];
+        yield 'not a number'    => ['abc', null];
+        yield 'list'            => [[6881, 6891], null];
+        yield 'float'           => [6881.5, null];
+    }
+
+    #[DataProvider('listenPorts')]
+    public function testNormalizeListenPort(mixed $raw, ?int $expected): void
+    {
+        $this->assertSame($expected, $this->invokeStatic('normalizeListenPort', $raw));
+    }
+
     public function testNormalizeTorrentMapsDelugeStatusToQbitShape(): void
     {
         $client = $this->makeClient();

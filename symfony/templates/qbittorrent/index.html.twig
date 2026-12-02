@@ -393,21 +393,25 @@ body[data-bs-theme="dark"] .qbt-torrent-list[data-view="table"] .qbt-cell-progre
             <svg class="stat-icon" xmlns="http://www.w3.org/2000/svg" width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="1.5"><path d="M12 21V8m-5 5l5-5 5 5"/><path d="M4 4h16"/></svg>
         </div></div>
     </div>
-    {# Card VPN Gluetun + Ports #}
+    {# Card VPN Gluetun + Ports. vpn.error says why Gluetun gave no IP:
+       auth (401/403) | unreachable | http (other status, in vpn.http). #}
+    {% import '_gluetun_reason.html.twig' as gr %}
+    {% set vpn_err = vpn.error ?? null %}
     <div class="col-12 col-md-6 col-lg-3">
         <div class="card card-sm qbt-stat-card qbt-vpn-card"><div class="card-body">
             <div class="d-flex align-items-start justify-content-between">
                 <div style="min-width:0;flex:1;">
                     <div class="stat-lbl d-flex align-items-center gap-1">
-                        <span class="qbt-vpn-dot" id="qbt-vpn-dot"></span>
+                        <span class="qbt-vpn-dot" id="qbt-vpn-dot"{% if vpn_err %} title="{{ gr.hint(vpn) }}"{% endif %}></span>
                         <span>{{ 'qbittorrent.vpn.label'|trans }}</span>
                         <span class="qbt-vpn-provider" id="qbt-vpn-provider" style="font-size:.6rem;color:var(--tblr-text-secondary);text-transform:none;letter-spacing:0;font-weight:500;">{{ vpn.organization ?? '—' }}</span>
                     </div>
                     <span class="stat-val" style="color:#14b8a6;font-size:1.05rem;font-family:'SF Mono',Menlo,monospace;" id="qbt-vpn-ip">{{ vpn.public_ip ?? '—' }}</span>
-                    <div style="font-size:.66rem;margin-top:4px;color:var(--tblr-text-secondary);">
+                    <div id="qbt-vpn-loc" style="font-size:.66rem;margin-top:4px;color:var(--tblr-text-secondary);"{% if vpn_err %} hidden{% endif %}>
                         <span id="qbt-vpn-country">{{ vpn.country ?? '—' }}</span>
                         · <strong id="qbt-vpn-city" style="color:var(--tblr-body-color);">{{ vpn.city ?? '' }}</strong>
                     </div>
+                    <div id="qbt-vpn-error" style="font-size:.66rem;margin-top:4px;color:var(--tblr-danger);font-weight:600;cursor:help;" title="{{ vpn_err ? gr.hint(vpn) : '' }}"{% if not vpn_err %} hidden{% endif %}>{{ gr.short(vpn) }}</div>
                 </div>
                 <div class="text-end" style="font-size:.66rem;color:var(--tblr-text-secondary);line-height:1.4;white-space:nowrap;">
                     <div>{{ 'qbittorrent.vpn.port_vpn'|trans }} <strong id="qbt-vpn-port" style="color:#14b8a6;font-family:'SF Mono',Menlo,monospace;">{{ vpn.forwarded_port ?? '—' }}</strong></div>
@@ -911,7 +915,15 @@ body[data-bs-theme="dark"] .qbt-torrent-list[data-view="table"] .qbt-cell-progre
             sync_unknown: {{ 'qbittorrent.vpn.sync_unknown'|trans|json_encode|raw }},
             sync_title_match:    {{ 'qbittorrent.vpn.sync_title_match'|trans|json_encode|raw }},
             sync_title_desync_tpl: {{ 'qbittorrent.vpn.sync_title_desync_tpl'|trans|json_encode|raw }},
-            sync_title_unknown:  {{ 'qbittorrent.vpn.sync_title_unknown'|trans|json_encode|raw }}
+            sync_title_unknown:  {{ 'qbittorrent.vpn.sync_title_unknown'|trans|json_encode|raw }},
+            port_refused:        {{ 'qbittorrent.vpn.port_refused'|trans|json_encode|raw }},
+            connected:           {{ 'vpn_card.connected'|trans|json_encode|raw }},
+            error_auth:          {{ 'vpn_card.error_auth'|trans|json_encode|raw }},
+            error_unreachable:   {{ 'vpn_card.error_unreachable'|trans|json_encode|raw }},
+            error_http:          {{ 'vpn_card.error_http'|trans|json_encode|raw }},
+            hint_auth:           {{ 'vpn_card.hint_auth'|trans|json_encode|raw }},
+            hint_unreachable:    {{ 'vpn_card.hint_unreachable'|trans|json_encode|raw }},
+            hint_http:           {{ 'vpn_card.hint_http'|trans|json_encode|raw }}
         },
         modal_detail: {
             loading:     {{ 'qbittorrent.modal_detail.loading'|trans|json_encode|raw }},
@@ -1299,7 +1311,8 @@ body[data-bs-theme="dark"] .qbt-torrent-list[data-view="table"] .qbt-cell-progre
     }
 
     // ── VPN (Gluetun) ───────────────────────────────────────────────────────
-    function applyPortSync(portSync, vpnPort, qbtPort) {
+    // portError: why Gluetun gave no forwarded port ('auth' = its role refused the route).
+    function applyPortSync(portSync, vpnPort, qbtPort, portError) {
         var badge = document.getElementById('qbt-port-sync');
         if (!badge) return;
         if (portSync === true) {
@@ -1313,7 +1326,7 @@ body[data-bs-theme="dark"] .qbt-torrent-list[data-view="table"] .qbt-cell-progre
         } else {
             badge.className = 'qbt-port-badge unknown';
             badge.textContent = QBT_I18N.vpn.sync_unknown;
-            badge.title = QBT_I18N.vpn.sync_title_unknown;
+            badge.title = portError === 'auth' ? QBT_I18N.vpn.port_refused : QBT_I18N.vpn.sync_title_unknown;
         }
     }
 
@@ -1322,8 +1335,24 @@ body[data-bs-theme="dark"] .qbt-torrent-list[data-view="table"] .qbt-cell-progre
             .then(function(r){ return r.json(); })
             .then(function(d){
                 if (!d) return;
+                // Why there is no IP: auth (401/403) | unreachable | http (other code).
+                // textContent / title only, never innerHTML.
+                var errKind = d.error === 'auth' || d.error === 'unreachable' ? d.error : (d.error ? 'http' : null);
+                var code = d.http === null || d.http === undefined ? '' : d.http;
+                var hint = errKind ? tpl(QBT_I18N.vpn['hint_' + errKind], { CODE: code }) : '';
                 var dot = document.getElementById('qbt-vpn-dot');
-                if (dot) dot.className = 'qbt-vpn-dot ' + (d.ok ? 'connected' : 'disconnected');
+                if (dot) {
+                    dot.className = 'qbt-vpn-dot ' + (d.ok ? 'connected' : 'disconnected');
+                    dot.title = errKind ? hint : (d.ok ? QBT_I18N.vpn.connected : '');
+                }
+                var errEl = document.getElementById('qbt-vpn-error');
+                if (errEl) {
+                    errEl.textContent = errKind ? tpl(QBT_I18N.vpn['error_' + errKind], { CODE: code }) : '';
+                    errEl.title = hint;
+                    errEl.hidden = !errKind;
+                }
+                var locEl = document.getElementById('qbt-vpn-loc');
+                if (locEl) locEl.hidden = !!errKind;
                 function set(id, val) { var el = document.getElementById(id); if (el) el.textContent = (val === null || val === undefined || val === '') ? '—' : val; }
                 set('qbt-vpn-ip', d.public_ip);
                 set('qbt-vpn-country', d.country);
@@ -1331,7 +1360,7 @@ body[data-bs-theme="dark"] .qbt-torrent-list[data-view="table"] .qbt-cell-progre
                 set('qbt-vpn-provider', d.organization || '—');
                 set('qbt-vpn-port', d.forwarded_port);
                 set('qbt-qbt-port', d.qbt_port);
-                applyPortSync(d.port_sync, d.forwarded_port, d.qbt_port);
+                applyPortSync(d.port_sync, d.forwarded_port, d.qbt_port, d.port_error);
             })
             .catch(function(){});
     }
@@ -2104,7 +2133,8 @@ body[data-bs-theme="dark"] .qbt-torrent-list[data-view="table"] .qbt-cell-progre
         applyPortSync(
             {{ vpn.port_sync is same as(true) ? 'true' : (vpn.port_sync is same as(false) ? 'false' : 'null') }},
             {{ vpn.forwarded_port ?? 'null' }},
-            {{ vpn.qbt_port ?? 'null' }}
+            {{ vpn.qbt_port ?? 'null' }},
+            {{ (vpn.port_error ?? null)|json_encode|raw }}
         );
         {% else %}
         applyPortSync(null, null, null);

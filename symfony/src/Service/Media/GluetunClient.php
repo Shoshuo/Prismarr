@@ -29,9 +29,26 @@ class GluetunClient implements ResetInterface
     private float $portCacheAt = 0.0;
     private const PORT_TTL = 10.0;
 
+    /**
+     * Why the last get() failed, and the failures behind a null public IP /
+     * forwarded port (see getSummary()). Shape: {error, http}.
+     *
+     * @var array{error: string, http: ?int}|null
+     */
+    private ?array $lastFailure = null;
+    /** @var array{error: string, http: ?int}|null */
+    private ?array $publicIpFailure = null;
+    /** @var array{error: string, http: ?int}|null */
+    private ?array $portFailure = null;
+
     private ?string $baseUrl = null;
     private string $apiKey = '';
+    private string $username = '';
+    private string $password = '';
     private bool $configLoaded = false;
+
+    /** Off for "Test connection" copies (withOverrides), like every other service's Test probe. */
+    private bool $followRedirects = true;
 
     public function __construct(
         private readonly ConfigService $config,
@@ -43,7 +60,52 @@ class GluetunClient implements ResetInterface
         if ($this->configLoaded) return;
         $this->baseUrl  = $this->config->get('gluetun_url');
         $this->apiKey   = $this->config->get('gluetun_api_key') ?? '';
+        $this->username = $this->config->get('gluetun_user') ?? '';
+        $this->password = $this->config->get('gluetun_password') ?? '';
         $this->configLoaded = true;
+    }
+
+    /**
+     * A copy that talks to Gluetun with the values typed in Settings, for the
+     * "Test connection" button (before they're saved). Keys absent or empty
+     * in $overrides keep their saved value; this client is left untouched.
+     *
+     * Security: when the typed URL points at another origin than the saved
+     * one, the saved API key / username / password are NOT carried over —
+     * only what was typed goes to the new host. Redirects aren't followed.
+     *
+     * @param array<string, ?string> $overrides gluetun_url / gluetun_api_key / gluetun_user / gluetun_password
+     */
+    public function withOverrides(array $overrides): static
+    {
+        $this->ensureConfig();
+        $copy = clone $this;
+        $copy->publicIpCache = null;
+        $copy->statusCache   = null;
+        $copy->portCache     = null;
+        $copy->lastFailure = $copy->publicIpFailure = $copy->portFailure = null;
+        $copy->followRedirects = false;
+
+        $typed = static fn (string $key): ?string => ($overrides[$key] ?? '') !== '' ? (string) $overrides[$key] : null;
+        $copy->baseUrl = $typed('gluetun_url') ?? $this->baseUrl;
+        $sameOrigin = self::origin((string) $copy->baseUrl) === self::origin((string) $this->baseUrl);
+        $secret = static fn (string $key, string $saved): string => $typed($key) ?? ($sameOrigin ? $saved : '');
+        $copy->apiKey   = $secret('gluetun_api_key', $this->apiKey);
+        $copy->username = $secret('gluetun_user', $this->username);
+        $copy->password = $secret('gluetun_password', $this->password);
+        return $copy;
+    }
+
+    /** scheme://host:port, lower-cased, default port filled in — '' when unparsable. */
+    private static function origin(string $url): string
+    {
+        $p = parse_url(trim($url));
+        if (!is_array($p) || !isset($p['host'])) {
+            return '';
+        }
+        $scheme = strtolower($p['scheme'] ?? 'http');
+        $port   = $p['port'] ?? ($scheme === 'https' ? 443 : 80);
+        return $scheme . '://' . strtolower($p['host']) . ':' . $port;
     }
 
     public function reset(): void
@@ -51,12 +113,17 @@ class GluetunClient implements ResetInterface
         $this->configLoaded    = false;
         $this->baseUrl         = null;
         $this->apiKey          = '';
+        $this->username        = '';
+        $this->password        = '';
         $this->publicIpCache   = null;
         $this->publicIpCacheAt = 0.0;
         $this->statusCache     = null;
         $this->statusCacheAt   = 0.0;
         $this->portCache       = null;
         $this->portCacheAt     = 0.0;
+        $this->lastFailure     = null;
+        $this->publicIpFailure = null;
+        $this->portFailure     = null;
     }
 
     /**
@@ -71,8 +138,12 @@ class GluetunClient implements ResetInterface
         }
 
         $data = $this->get('/v1/publicip/ip');
-        if ($data === null) return $this->publicIpCache;
+        if ($data === null) {
+            $this->publicIpFailure = $this->lastFailure;
+            return $this->publicIpCache;
+        }
 
+        $this->publicIpFailure = null;
         $this->publicIpCache   = $data;
         $this->publicIpCacheAt = $now;
         return $data;
@@ -120,15 +191,43 @@ class GluetunClient implements ResetInterface
             return $this->portCache;
         }
 
+        $failures = [];
         foreach ($this->portPaths() as $path) {
             $data = $this->get($path);
             if ($data !== null && isset($data['port'])) {
-                $this->portCache   = (int)$data['port'];
+                $this->portFailure = null;
+                // {"port":0} = port forwarding is off in Gluetun: no port, not port 0.
+                $port = (int) $data['port'];
+                $this->portCache   = $port > 0 ? $port : null;
                 $this->portCacheAt = $now;
                 return $this->portCache;
             }
+            if ($this->lastFailure !== null) {
+                $failures[] = $this->lastFailure;
+            }
         }
+        $this->portFailure = self::mostTelling($failures);
         return $this->portCache;
+    }
+
+    /**
+     * Of several failed attempts (unified path, then legacy fallback), the one
+     * that best explains the outcome: a refused login, then no connection,
+     * then the first HTTP error. A legacy 404 must not hide a unified 401.
+     *
+     * @param list<array{error: string, http: ?int}> $failures
+     * @return array{error: string, http: ?int}|null
+     */
+    private static function mostTelling(array $failures): ?array
+    {
+        foreach (['auth', 'unreachable'] as $kind) {
+            foreach ($failures as $f) {
+                if ($f['error'] === $kind) {
+                    return $f;
+                }
+            }
+        }
+        return $failures[0] ?? null;
     }
 
     private function portPaths(): array
@@ -138,6 +237,12 @@ class GluetunClient implements ResetInterface
 
     /**
      * Full aggregate ready for the UI.
+     *
+     * `error` says why `ok` is false: 'auth' (Gluetun answered 401/403: wrong
+     * credentials, or the role doesn't allow the route), 'unreachable' (no
+     * HTTP answer) or 'http' (any other status, in `http`). `port_error` is
+     * the same for the forwarded-port routes, which a role can refuse while
+     * allowing the IP route.
      */
     public function getSummary(): array
     {
@@ -146,6 +251,8 @@ class GluetunClient implements ResetInterface
         $port   = $this->getForwardedPort();
         return [
             'ok'             => $ip !== null,
+            'error'          => $ip === null ? ($this->publicIpFailure['error'] ?? null) : null,
+            'http'           => $ip === null ? ($this->publicIpFailure['http'] ?? null) : null,
             'status'         => $status,
             'public_ip'      => $ip['public_ip'] ?? null,
             'country'        => $ip['country'] ?? null,
@@ -154,7 +261,19 @@ class GluetunClient implements ResetInterface
             'organization'   => $ip['organization'] ?? null,
             'timezone'       => $ip['timezone'] ?? null,
             'forwarded_port' => $port,
+            'port_error'     => $port === null ? ($this->portFailure['error'] ?? null) : null,
         ];
+    }
+
+    /**
+     * @return array{error: string, http: ?int}
+     */
+    private static function classifyFailure(bool $transportFailed, int $code): array
+    {
+        if ($transportFailed || $code === 0) {
+            return ['error' => 'unreachable', 'http' => null];
+        }
+        return ['error' => in_array($code, [401, 403], true) ? 'auth' : 'http', 'http' => $code];
     }
 
     private function get(string $path): ?array
@@ -163,12 +282,34 @@ class GluetunClient implements ResetInterface
         if ($this->baseUrl === null || $this->baseUrl === '') {
             return null;
         }
-        $url = rtrim($this->baseUrl, '/') . $path;
+        $res  = $this->request($path);
+        $body = $res['body'];
+        $code = $res['code'];
+
+        if ($body === false || $code !== 200) {
+            $this->lastFailure = self::classifyFailure($body === false, $code);
+            $this->logger->debug('GluetunClient GET failed', ['path' => $path, 'code' => $code]);
+            return null;
+        }
+        $this->lastFailure = null;
+        return json_decode($body, true) ?: null;
+    }
+
+    /**
+     * One authenticated GET against the control server. Separate from get()
+     * so tests can answer without a live Gluetun.
+     *
+     * @return array{body: string|false, code: int}
+     */
+    protected function request(string $path): array
+    {
+        $url = rtrim((string) $this->baseUrl, '/') . $path;
         $opts = [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_TIMEOUT        => 8,
             CURLOPT_CONNECTTIMEOUT => 3,
-            CURLOPT_FOLLOWLOCATION => true, // /v1/openvpn/portforwarded redirects to /v1/portforward
+            // /v1/openvpn/portforwarded redirects to /v1/portforward. Off for Test copies.
+            CURLOPT_FOLLOWLOCATION => $this->followRedirects,
             // Only follow redirects within http(s) — blocks file:// / gopher:// / dict:// SSRF.
             CURLOPT_PROTOCOLS       => CURLPROTO_HTTP | CURLPROTO_HTTPS,
             CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
@@ -177,17 +318,14 @@ class GluetunClient implements ResetInterface
         if ($headers !== []) {
             $opts[CURLOPT_HTTPHEADER] = $headers;
         }
+        $opts = $this->authOptions() + $opts;
         $ch = curl_init($url);
         curl_setopt_array($ch, $opts);
         $body = curl_exec($ch);
-        $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
         curl_close($ch);
 
-        if ($body === false || $code !== 200) {
-            $this->logger->debug('GluetunClient GET failed', ['path' => $path, 'code' => $code]);
-            return null;
-        }
-        return json_decode($body, true) ?: null;
+        return ['body' => is_string($body) ? $body : false, 'code' => $code];
     }
 
     /**
@@ -197,5 +335,26 @@ class GluetunClient implements ResetInterface
     {
         $this->ensureConfig();
         return $this->apiKey !== '' ? ['X-API-Key: ' . $this->apiKey] : [];
+    }
+
+    /**
+     * cURL options for a control-server role with `auth = "basic"`, or [] when
+     * no username is set. Sent alongside the API key when both are configured:
+     * Gluetun lets a request through when any matching role authenticates it.
+     * USERNAME/PASSWORD rather than USERPWD so a ':' in the password survives.
+     *
+     * @return array<int, mixed>
+     */
+    private function authOptions(): array
+    {
+        $this->ensureConfig();
+        if ($this->username === '') {
+            return [];
+        }
+        return [
+            CURLOPT_HTTPAUTH => CURLAUTH_BASIC,
+            CURLOPT_USERNAME => $this->username,
+            CURLOPT_PASSWORD => $this->password,
+        ];
     }
 }
