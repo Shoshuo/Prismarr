@@ -1,0 +1,22 @@
+{# Why a Gluetun VPN card's dot is red (qBittorrent page).
+   `vpn` is GluetunClient::getSummary(): error = auth (HTTP 401/403) |
+   unreachable | http (any other status, in vpn.http) | null (all good).
+     short(vpn) — a few words for the card, empty when there is no error
+     hint(vpn)  — what to check (tooltip), or "Connected" when there is no error
+   The page's refreshVpn() builds the same text from the vpn_card.* strings. #}
+{% macro short(vpn) -%}
+  {%- set e = vpn.error ?? null -%}
+  {%- if e == 'auth' -%}{{ 'vpn_card.error_auth'|trans }}
+  {%- elseif e == 'unreachable' -%}{{ 'vpn_card.error_unreachable'|trans }}
+  {%- elseif e -%}{{ 'vpn_card.error_http'|trans|replace({'__CODE__': vpn.http ?? ''}) }}
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro hint(vpn) -%}
+  {%- set e = vpn.error ?? null -%}
+  {%- if e == 'auth' -%}{{ 'vpn_card.hint_auth'|trans|replace({'__CODE__': vpn.http ?? ''}) }}
+  {%- elseif e == 'unreachable' -%}{{ 'vpn_card.hint_unreachable'|trans }}
+  {%- elseif e -%}{{ 'vpn_card.hint_http'|trans|replace({'__CODE__': vpn.http ?? ''}) }}
+  {%- else -%}{{ 'vpn_card.connected'|trans }}
+  {%- endif -%}
+{%- endmacro %}

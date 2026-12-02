@@ -255,6 +255,7 @@ setup:
       server_error: Erreur du service (5xx)
       unconfigured: Renseignez l'URL et les identifiants d'abord
       unknown: Réponse inattendue
+      vpn_stopped: 'Gluetun répond, mais le VPN est arrêté'
 
 home:
   welcome:
@@ -888,6 +889,8 @@ admin:
     username: Utilisateur
     password: Mot de passe
     api_key_if_protected: 'Clé API (si protégé)'
+    username_if_protected: 'Utilisateur (si protégé par mot de passe)'
+    password_if_protected: 'Mot de passe (si protégé par mot de passe)'
     clear: Effacer
     tmdb:
       api_key: Clé API v3
@@ -961,6 +964,7 @@ admin:
       server_error: 'Service en erreur ({http}) — consulte les logs du service'
       host_whitelist: 'SABnzbd a refusé le nom d''hôte — ajoute-le à host_whitelist dans Config → General de SABnzbd'
       unknown: 'Réponse inattendue ({http})'
+      vpn_stopped: 'Connecté à Gluetun, mais le VPN est arrêté — consultez les journaux de Gluetun'
   export:
     encode_failed: Encodage impossible.
   import:
@@ -3553,6 +3557,7 @@ qbittorrent:
     sync_title_match: 'qBit écoute bien sur le port forwarded Gluetun'
     sync_title_desync_tpl: "port-update Gluetun n'a pas poussé le port __VPN__ vers qBit (actuellement __QBT__)"
     sync_title_unknown: 'Port forwarding ou qBit indisponible'
+    port_refused: "Gluetun a refusé la demande de port redirigé : ajoutez GET /v1/portforward aux routes du rôle Gluetun utilisé par Prismarr"
   session:
     label: Session
     ratio: Ratio
@@ -5745,3 +5750,12 @@ flash:
     mismatch: Les deux nouveaux mots de passe ne correspondent pas.
   csrf:
     invalid: Jeton CSRF invalide.
+# Why the Gluetun VPN card's dot is red (qBittorrent page). __CODE__ = HTTP status.
+vpn_card:
+  connected: 'Connecté à Gluetun'
+  error_auth: 'Connexion refusée'
+  error_unreachable: 'Gluetun injoignable'
+  error_http: 'Erreur Gluetun (HTTP __CODE__)'
+  hint_auth: "Gluetun a répondu HTTP __CODE__. Vérifiez l'utilisateur et le mot de passe (ou la clé API) dans Paramètres → Gluetun, et que le rôle Gluetun autorise GET /v1/publicip/ip, /v1/vpn/status et /v1/portforward."
+  hint_unreachable: "Prismarr n'a pas pu joindre Gluetun. Vérifiez l'URL de Gluetun dans les paramètres (souvent http://gluetun:8000) et que le port du serveur de contrôle est accessible depuis Prismarr."
+  hint_http: "Gluetun a répondu HTTP __CODE__ à la demande d'IP publique."
