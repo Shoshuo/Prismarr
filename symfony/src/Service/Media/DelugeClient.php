@@ -400,6 +400,23 @@ class DelugeClient implements ResetInterface
         return $this->ok('core.set_config', [(object) ['max_upload_speed' => self::bytesToKib($bytes)]]);
     }
 
+    /**
+     * The port libtorrent actually listens on (not the configured range), for
+     * the Gluetun port-forwarding check. Null when Deluge is unreachable.
+     */
+    public function getListenPort(): ?int
+    {
+        return self::normalizeListenPort($this->result('core.get_listen_port'));
+    }
+
+    private static function normalizeListenPort(mixed $raw): ?int
+    {
+        if (is_string($raw) && ctype_digit($raw)) {
+            $raw = (int) $raw;
+        }
+        return is_int($raw) && $raw >= 1 && $raw <= 65535 ? $raw : null;
+    }
+
     // ══════════════════════════════════════════════════════════════════════════
     //  Aggregated statistics
     // ══════════════════════════════════════════════════════════════════════════

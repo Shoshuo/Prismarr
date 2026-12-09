@@ -166,6 +166,15 @@ body[data-bs-theme="dark"] .usenet-view-switcher { background:rgba(255,255,255,.
 .usenet-prop { padding:.6rem .85rem; background:var(--tblr-bg-surface-secondary); border-radius:8px; }
 .usenet-prop-label { font-size:.66rem; color:var(--tblr-text-secondary); text-transform:uppercase; letter-spacing:.3px; font-weight:600; margin-bottom:3px; }
 .usenet-prop-value { font-size:.84rem; font-weight:600; color:var(--tblr-body-color); word-break:break-word; }
+/* Gluetun VPN strip — same dot as the qBittorrent / Deluge VPN cards */
+.usenet-vpn .card-body { font-size:.78rem; color:var(--tblr-text-secondary); }
+.usenet-vpn-ip { font-family:'SF Mono',Menlo,monospace; color:#14b8a6; font-weight:600; }
+.usenet-vpn-error { color:var(--tblr-danger); font-weight:600; cursor:help; }
+.qbt-vpn-dot { width:8px; height:8px; border-radius:50%; display:inline-block; background:#6b7280; flex-shrink:0; }
+.qbt-vpn-dot.connected { background:#14b8a6; box-shadow:0 0 6px #14b8a6; animation:pulse-vpn 2.5s infinite; }
+.qbt-vpn-dot.disconnected { background:#ef4444; box-shadow:0 0 6px #ef4444; }
+@keyframes pulse-vpn { 0%,100%{opacity:1;} 50%{opacity:.5;} }
+@media (prefers-reduced-motion: reduce) { .qbt-vpn-dot.connected { animation:none; } }
 </style>
 {# .uh-* rules for the "Recent history" rows — shared with the history page. #}
 {% include 'usenet/_history_styles.html.twig' %}
@@ -178,6 +187,23 @@ body[data-bs-theme="dark"] .usenet-view-switcher { background:rgba(255,255,255,.
     configured_url: service_url,
     reason: error_reason
   } %}
+{% endif %}
+
+{# ─── Gluetun VPN strip (only with Gluetun configured; shown even when the
+       client is unreachable, since a dead VPN is a common reason) ──────── #}
+{% if vpn ?? null %}
+  {% import '_gluetun_reason.html.twig' as gr %}
+  {% set vpn_err = vpn.error ?? null %}
+  <div class="card card-sm mb-3 usenet-vpn" id="usenet-vpn-card" data-vpn-url="{{ path('app_usenet_api_vpn', {client: client}) }}">
+    <div class="card-body py-2 d-flex align-items-center flex-wrap gap-2">
+      <span class="qbt-vpn-dot {{ vpn.ok ? 'connected' : 'disconnected' }}" id="usenet-vpn-dot" title="{{ gr.hint(vpn) }}"></span>
+      <span class="stat-lbl">{{ 'vpn_card.label'|trans }}</span>
+      <span class="usenet-vpn-ip" id="usenet-vpn-ip">{{ vpn.public_ip ?? '—' }}</span>
+      <span id="usenet-vpn-loc"{% if vpn_err %} hidden{% endif %}><span id="usenet-vpn-country">{{ vpn.country ?? '—' }}</span> · <span id="usenet-vpn-city">{{ vpn.city ?? '—' }}</span></span>
+      <span class="usenet-vpn-error" id="usenet-vpn-error" title="{{ vpn_err ? gr.hint(vpn) : '' }}"{% if not vpn_err %} hidden{% endif %}>{{ gr.short(vpn) }}</span>
+      <span class="ms-auto text-truncate" id="usenet-vpn-provider" title="{{ vpn.organization ?? '' }}" style="max-width:50%;">{{ vpn.organization ?? '—' }}</span>
+    </div>
+  </div>
 {% endif %}
 
 {% if not error %}
@@ -401,6 +427,71 @@ body[data-bs-theme="dark"] .usenet-view-switcher { background:rgba(255,255,255,.
 {% endblock %}
 
 {% block javascripts %}
+{% if vpn ?? null %}
+<script>
+(function () {
+  // Separate from the queue script below, which bails out when the client is
+  // unreachable: the strip is shown (and refreshed) in that case too.
+  var VPN_CARD = document.getElementById('usenet-vpn-card');
+  if (!VPN_CARD) return;
+  var VPN_I18N = {
+    connected:         {{ 'vpn_card.connected'|trans|json_encode|raw }},
+    error_auth:        {{ 'vpn_card.error_auth'|trans|json_encode|raw }},
+    error_unreachable: {{ 'vpn_card.error_unreachable'|trans|json_encode|raw }},
+    error_http:        {{ 'vpn_card.error_http'|trans|json_encode|raw }},
+    hint_auth:         {{ 'vpn_card.hint_auth'|trans|json_encode|raw }},
+    hint_unreachable:  {{ 'vpn_card.hint_unreachable'|trans|json_encode|raw }},
+    hint_http:         {{ 'vpn_card.hint_http'|trans|json_encode|raw }}
+  };
+
+  // ── VPN strip (Gluetun) ─────────────────────────────────────────────────
+  // textContent only, never innerHTML.
+  function refreshUsenetVpn() {
+    if (!VPN_CARD.isConnected) return; // this page instance is gone (Turbo)
+    fetch(VPN_CARD.dataset.vpnUrl, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d || !d.configured) return;
+        function el(id) { return VPN_CARD.querySelector('#' + id); }
+        function set(id, val) {
+          var e = el(id);
+          if (e) e.textContent = (val === null || val === undefined || val === '') ? '—' : val;
+        }
+        // Why there is no IP: auth (401/403) | unreachable | http (other code).
+        var kind = d.error === 'auth' || d.error === 'unreachable' ? d.error : (d.error ? 'http' : null);
+        var code = d.http === null || d.http === undefined ? '' : String(d.http);
+        function withCode(t) { return String(t == null ? '' : t).split('__CODE__').join(code); }
+        var hint = kind ? withCode(VPN_I18N['hint_' + kind]) : '';
+        var dot = el('usenet-vpn-dot');
+        if (dot) {
+          dot.className = 'qbt-vpn-dot ' + (d.ok ? 'connected' : 'disconnected');
+          dot.title = kind ? hint : VPN_I18N.connected;
+        }
+        var err = el('usenet-vpn-error');
+        if (err) {
+          err.textContent = kind ? withCode(VPN_I18N['error_' + kind]) : '';
+          err.title = hint;
+          err.hidden = !kind;
+        }
+        var loc = el('usenet-vpn-loc');
+        if (loc) loc.hidden = !!kind;
+        set('usenet-vpn-ip', d.public_ip);
+        set('usenet-vpn-country', d.country);
+        set('usenet-vpn-city', d.city);
+        set('usenet-vpn-provider', d.organization);
+        var prov = el('usenet-vpn-provider');
+        if (prov) prov.title = d.organization || '';
+      })
+      .catch(function () {});
+  }
+
+  // First values are server-rendered, then a 30 s poll. base.html.twig clears
+  // _prismarrUsenetVpnTimer on turbo:before-render.
+  if (window._prismarrUsenetVpnTimer) clearInterval(window._prismarrUsenetVpnTimer);
+  window._prismarrUsenetVpnTimer = setInterval(refreshUsenetVpn, 30000);
+})();
+</script>
+{% endif %}
 <script>
 (function () {
   var root = document.querySelector('[data-usenet-client]');

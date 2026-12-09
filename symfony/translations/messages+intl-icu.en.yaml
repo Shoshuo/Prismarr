@@ -4039,6 +4039,17 @@ deluge:
     list_title: List view
     table: Table
     table_title: Table view
+  vpn:
+    label: VPN
+    port_vpn: VPN port
+    port_deluge: Deluge port
+    sync_ok: '✓ Sync'
+    sync_ko: '✗ Out of sync'
+    sync_unknown: '—'
+    sync_title_match: 'Deluge is listening on the Gluetun forwarded port'
+    sync_title_desync_tpl: "Gluetun forwards port __VPN__ but Deluge listens on __DELUGE__: set Deluge's incoming port (Preferences → Network) to the forwarded port"
+    sync_title_unknown: 'Gluetun port forwarding or Deluge unavailable'
+    port_refused: 'Gluetun refused the forwarded-port request: add GET /v1/portforward to the routes of the Gluetun role Prismarr uses'
 
 
 transmission:
@@ -5815,8 +5826,9 @@ flash:
     mismatch: The two new passwords don't match.
   csrf:
     invalid: Invalid CSRF token.
-# Why the Gluetun VPN card's dot is red (qBittorrent page). __CODE__ = HTTP status.
+# Why the Gluetun VPN card's dot is red (qBittorrent, Deluge and Usenet pages). __CODE__ = HTTP status.
 vpn_card:
+  label: VPN
   connected: 'Connected to Gluetun'
   error_auth: 'Login refused'
   error_unreachable: 'Gluetun unreachable'

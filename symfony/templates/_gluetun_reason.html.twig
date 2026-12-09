@@ -1,9 +1,9 @@
-{# Why a Gluetun VPN card's dot is red (qBittorrent page).
+{# Why a Gluetun VPN card's dot is red on the qBittorrent, Deluge and Usenet pages.
    `vpn` is GluetunClient::getSummary(): error = auth (HTTP 401/403) |
    unreachable | http (any other status, in vpn.http) | null (all good).
      short(vpn) — a few words for the card, empty when there is no error
      hint(vpn)  — what to check (tooltip), or "Connected" when there is no error
-   The page's refreshVpn() builds the same text from the vpn_card.* strings. #}
+   The pages' refresh scripts build the same text from the vpn_card.* strings. #}
 {% macro short(vpn) -%}
   {%- set e = vpn.error ?? null -%}
   {%- if e == 'auth' -%}{{ 'vpn_card.error_auth'|trans }}
