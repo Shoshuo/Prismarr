@@ -7,7 +7,10 @@ use App\Service\ConfigService;
 use App\Service\HealthService;
 use App\Service\ServiceInstanceProvider;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use App\Util\JsonEndpoint;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
@@ -102,8 +105,9 @@ class ServiceRouteGuardSubscriber implements EventSubscriberInterface
         //    radarr/sonarr toggle per instance). Bounce home and say so, so
         //    the user knows it's a toggle, not a missing config.
         if ($this->isDisabled($rule)) {
-            $this->flash($event, $this->translator->trans('error.service_not_configured.service_disabled_flash', ['service' => $rule['service']]));
-            $event->setResponse(new RedirectResponse($this->urls->generate('app_home')));
+            $this->deny($event, $rule['service'], 'service_disabled',
+                $this->translator->trans('error.service_not_configured.service_disabled_flash', ['service' => $rule['service']]),
+                $this->urls->generate('app_home'));
             return;
         }
 
@@ -115,8 +119,9 @@ class ServiceRouteGuardSubscriber implements EventSubscriberInterface
             if (is_string($slug) && $slug !== '') {
                 $instance = $this->instances->getBySlug($rule['instance_type'], $slug);
                 if ($instance !== null && !$instance->isEnabled()) {
-                    $this->flash($event, $this->translator->trans('error.service_not_configured.service_disabled_flash', ['service' => $instance->getName()]));
-                    $event->setResponse(new RedirectResponse($this->urls->generate('app_home')));
+                    $this->deny($event, $instance->getName(), 'service_disabled',
+                        $this->translator->trans('error.service_not_configured.service_disabled_flash', ['service' => $instance->getName()]),
+                        $this->urls->generate('app_home'));
                     return;
                 }
             }
@@ -124,11 +129,12 @@ class ServiceRouteGuardSubscriber implements EventSubscriberInterface
 
         // 1. Service not configured → Services section of the settings page
         if (!$this->isConfigured($rule)) {
-            $this->flash($event, $this->translator->trans('error.service_not_configured.service_unavailable_flash', ['service' => $rule['service']]));
             // app_configure_services sends admins to the Services settings and
             // everyone else home (the route checks roles; this guard stays
             // role-agnostic).
-            $event->setResponse(new RedirectResponse($this->urls->generate('app_configure_services')));
+            $this->deny($event, $rule['service'], 'service_not_configured',
+                $this->translator->trans('error.service_not_configured.service_unavailable_flash', ['service' => $rule['service']]),
+                $this->urls->generate('app_configure_services'));
             return;
         }
 
@@ -153,8 +159,36 @@ class ServiceRouteGuardSubscriber implements EventSubscriberInterface
         }
         if ($route !== $rule['index'] && $this->health->isHealthy($rule['service_id'], $slug) === false) {
             $params = $slug !== null ? ['slug' => $slug] : [];
+            if (JsonEndpoint::expected($event->getRequest())) {
+                $this->deny($event, $rule['service'], 'service_unreachable',
+                    $this->translator->trans('error.service_banner.title_unreachable', ['service' => $rule['service']]),
+                    '');
+                return;
+            }
             $event->setResponse(new RedirectResponse($this->urls->generate($rule['index'], $params)));
         }
+    }
+
+    /**
+     * Block the request. Pages get a flash message and a redirect; JSON
+     * endpoints (polls, quick actions) get a 503 in the controllers' error
+     * shape and no flash, so a background fetch never downloads an HTML
+     * page nor leaves a message for the next page the user opens.
+     */
+    private function deny(RequestEvent $event, string $service, string $reason, string $message, string $redirectTo): void
+    {
+        if (JsonEndpoint::expected($event->getRequest())) {
+            $event->setResponse(new JsonResponse([
+                'ok'      => false,
+                'error'   => $message,
+                'reason'  => $reason,
+                'service' => $service,
+            ], Response::HTTP_SERVICE_UNAVAILABLE));
+            return;
+        }
+
+        $this->flash($event, $message);
+        $event->setResponse(new RedirectResponse($redirectTo));
     }
 
     /**

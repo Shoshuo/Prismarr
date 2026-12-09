@@ -3,6 +3,9 @@
 namespace App\EventSubscriber;
 
 use App\Exception\ServiceNotConfiguredException;
+use App\Util\JsonEndpoint;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
@@ -36,6 +39,19 @@ class ServiceNotConfiguredSubscriber implements EventSubscriberInterface
             $throwable = $throwable->getPrevious();
         }
         if (!$throwable instanceof ServiceNotConfiguredException) {
+            return;
+        }
+
+        // JSON endpoints answer in the controllers' error shape: an HTML page
+        // is unparseable for the fetch that called them, and the flash would
+        // surface on whatever page the user opens next.
+        if (JsonEndpoint::expected($event->getRequest())) {
+            $event->setResponse(new JsonResponse([
+                'ok'      => false,
+                'error'   => $this->translator->trans('error.service_not_configured.service_unavailable_warn', ['service' => $throwable->service]),
+                'reason'  => 'service_not_configured',
+                'service' => $throwable->service,
+            ], Response::HTTP_SERVICE_UNAVAILABLE));
             return;
         }
 

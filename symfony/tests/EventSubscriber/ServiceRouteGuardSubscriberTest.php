@@ -9,6 +9,7 @@ use App\Service\HealthService;
 use App\Service\ServiceInstanceProvider;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Session\Session;
@@ -20,10 +21,13 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 #[AllowMockObjectsWithoutExpectations]
 class ServiceRouteGuardSubscriberTest extends TestCase
 {
-    private function event(string $routeName): RequestEvent
+    private function event(string $routeName, ?string $controller = null, string $path = '/whatever'): RequestEvent
     {
-        $request = Request::create('/whatever');
+        $request = Request::create($path);
         $request->attributes->set('_route', $routeName);
+        if ($controller !== null) {
+            $request->attributes->set('_controller', $controller);
+        }
         $request->setSession(new Session(new MockArraySessionStorage()));
         $kernel = $this->createMock(HttpKernelInterface::class);
         return new RequestEvent($kernel, $request, HttpKernelInterface::MAIN_REQUEST);
@@ -332,5 +336,59 @@ class ServiceRouteGuardSubscriberTest extends TestCase
         $this->assertSame('sonarr',       ServiceRouteGuardSubscriber::serviceIdForRoute('sonarr_calendar'));
         $this->assertSame('qbittorrent',  ServiceRouteGuardSubscriber::serviceIdForRoute('app_qbittorrent_index'));
         $this->assertNull(ServiceRouteGuardSubscriber::serviceIdForRoute('app_dashboard'));
+    }
+
+    public function testUnhealthyJsonEndpointAnswers503JsonInsteadOfRedirect(): void
+    {
+        // The sidebar polls qBittorrent every few seconds: a redirect made
+        // each poll download the full /qbittorrent page (~300 KB of HTML).
+        $event = $this->event('app_qbittorrent_api_poll_summary', 'App\Controller\QBittorrentController::apiPollSummary');
+        $this->subscriber(configuredKeys: ['qbittorrent_url'], healthy: [])->onKernelRequest($event);
+
+        $response = $event->getResponse();
+        $this->assertInstanceOf(JsonResponse::class, $response);
+        $this->assertSame(503, $response->getStatusCode());
+        $body = json_decode((string) $response->getContent(), true);
+        $this->assertFalse($body['ok']);
+        $this->assertSame('service_unreachable', $body['reason']);
+        $this->assertSame('qBittorrent', $body['service']);
+        $this->assertSame([], $event->getRequest()->getSession()->getFlashBag()->peekAll());
+    }
+
+    public function testUnconfiguredJsonEndpointAnswers503JsonWithoutFlash(): void
+    {
+        $event = $this->event('jellyseerr_api_pending_count', 'App\Controller\JellyseerrController::apiPendingCount');
+        $this->subscriber()->onKernelRequest($event);
+
+        $response = $event->getResponse();
+        $this->assertInstanceOf(JsonResponse::class, $response);
+        $this->assertSame('service_not_configured', json_decode((string) $response->getContent(), true)['reason']);
+        $this->assertSame([], $event->getRequest()->getSession()->getFlashBag()->peekAll());
+    }
+
+    public function testDisabledJsonEndpointAnswers503Json(): void
+    {
+        $event = $this->event('app_deluge_api_poll_summary', 'App\Controller\DelugeController::apiPollSummary');
+        $this->subscriber(configuredKeys: ['deluge_url'], healthy: ['deluge'], disabled: ['deluge'])->onKernelRequest($event);
+
+        $response = $event->getResponse();
+        $this->assertInstanceOf(JsonResponse::class, $response);
+        $this->assertSame('service_disabled', json_decode((string) $response->getContent(), true)['reason']);
+    }
+
+    public function testApiPathWithoutJsonReturnTypeIsTreatedAsJson(): void
+    {
+        $event = $this->event('app_qbittorrent_whatever', null, '/qbittorrent/api/whatever');
+        $this->subscriber(configuredKeys: ['qbittorrent_url'], healthy: [])->onKernelRequest($event);
+
+        $this->assertInstanceOf(JsonResponse::class, $event->getResponse());
+    }
+
+    public function testUnhealthyHtmlPageStillRedirectsToIndex(): void
+    {
+        $event = $this->event('radarr_calendar', 'App\Controller\RadarrController::updates');
+        $this->subscriber(configuredKeys: ['radarr_api_key', 'radarr_url'], healthy: [])->onKernelRequest($event);
+
+        $this->assertInstanceOf(RedirectResponse::class, $event->getResponse());
     }
 }

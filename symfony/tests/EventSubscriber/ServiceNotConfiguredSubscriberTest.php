@@ -136,4 +136,22 @@ class ServiceNotConfiguredSubscriberTest extends TestCase
         $this->assertStringContainsString('Sonarr', $flashes[0]);
         $this->assertStringContainsString('pas encore configuré', $flashes[0]);
     }
+
+    public function testJsonEndpointGetsJson503WithoutPageNorFlash(): void
+    {
+        $session = new Session(new MockArraySessionStorage());
+        $twig = $this->createMock(Environment::class);
+        $twig->expects($this->never())->method('render');
+
+        $event = $this->event(new ServiceNotConfiguredException('Sonarr', 'sonarr_api_key'), $session);
+        $event->getRequest()->attributes->set('_controller', 'App\Controller\QBittorrentController::apiPollSummary');
+        ($this->subscriber($twig))->onException($event);
+
+        $response = $event->getResponse();
+        $this->assertSame(503, $response->getStatusCode());
+        $body = json_decode((string) $response->getContent(), true);
+        $this->assertSame('service_not_configured', $body['reason']);
+        $this->assertSame('Sonarr', $body['service']);
+        $this->assertSame([], $session->getFlashBag()->peekAll());
+    }
 }
