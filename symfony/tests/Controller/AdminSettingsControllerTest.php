@@ -839,4 +839,53 @@ class AdminSettingsControllerTest extends TestCase
 
         self::assertSame(200, $response->getStatusCode());
     }
+
+    public function testGluetunCardOffersOptionalUsernameAndPassword(): void
+    {
+        // Gluetun control-server roles can use basic auth instead of an API
+        // key; the card must offer both, all clearable (each is optional).
+        $fields = (new \ReflectionClassConstant(AdminSettingsController::class, 'FIELDS'))->getValue();
+        $byKey  = array_column($fields['gluetun'], null, 'key');
+
+        self::assertSame(['gluetun_url', 'gluetun_api_key', 'gluetun_user', 'gluetun_password'], array_keys($byKey));
+        self::assertSame('text', $byKey['gluetun_user']['type']);
+        self::assertSame('password', $byKey['gluetun_password']['type'], 'password must render masked and be treated as a secret');
+        self::assertTrue($byKey['gluetun_user']['clearable'] ?? false);
+        self::assertTrue($byKey['gluetun_password']['clearable'] ?? false);
+    }
+
+    /** Gluetun gets a Test button: the typed URL / key / username / password go to the probe. */
+    public function testTestEndpointForwardsGluetunOverridesToHealth(): void
+    {
+        $settings = $this->createMock(SettingRepository::class);
+        $config   = $this->createMock(ConfigService::class);
+        $health   = $this->createMock(HealthService::class);
+        $health->expects($this->once())
+            ->method('diagnose')
+            ->with('gluetun', $this->callback(function (?array $overrides) {
+                return $overrides === [
+                    'gluetun_url'      => 'http://gluetun:8000',
+                    'gluetun_api_key'  => 'k',
+                    'gluetun_user'     => 'admin',
+                    'gluetun_password' => 'pw',
+                ];
+            }))
+            ->willReturn(['ok' => false, 'category' => 'auth', 'http' => 401]);
+
+        $request = Request::create('/admin/settings/test/gluetun', 'POST', [
+            'gluetun_url'      => 'http://gluetun:8000',
+            'gluetun_api_key'  => 'k',
+            'gluetun_user'     => 'admin',
+            'gluetun_password' => 'pw',
+            'deluge_url'       => 'http://elsewhere', // ignored
+        ]);
+
+        $response = $this->controller($settings, $config, $health)->test('gluetun', $request);
+
+        $this->assertSame(200, $response->getStatusCode());
+        $data = json_decode((string) $response->getContent(), true);
+        $this->assertFalse($data['ok']);
+        $this->assertSame('auth', $data['category']);
+        $this->assertSame('Gluetun', $data['service']);
+    }
 }
