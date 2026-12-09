@@ -256,6 +256,7 @@ setup:
       server_error: "Errore del servizio (5xx)"
       unconfigured: "Inserisci prima URL e credenziali"
       unknown: "Risposta inattesa"
+      vpn_stopped: "Gluetun risponde, ma la VPN non è attiva"
 
 home:
   welcome:
@@ -893,6 +894,8 @@ admin:
     username: "Nome utente"
     password: Password
     api_key_if_protected: "Chiave API (se protetto)"
+    username_if_protected: "Nome utente (se protetto da password)"
+    password_if_protected: "Password (se protetto da password)"
     clear: "Cancella"
     tmdb:
       api_key: "Chiave API v3"
@@ -967,6 +970,7 @@ admin:
       server_error: "Errore del servizio ({http}): controlla i log del servizio"
       host_whitelist: "SABnzbd ha rifiutato il nome host: aggiungilo a host_whitelist in Configurazione → Generali di SABnzbd"
       unknown: "Risposta inattesa ({http})"
+      vpn_stopped: "Accesso a Gluetun riuscito, ma la VPN non è attiva: controlla i log di Gluetun"
   export:
     encode_failed: "Impossibile codificare."
   import:
@@ -3573,6 +3577,7 @@ qbittorrent:
     sync_title_match: "qBit è in ascolto sulla porta inoltrata da Gluetun"
     sync_title_desync_tpl: "Gluetun port-update non ha inviato la porta __VPN__ a qBit (attualmente __QBT__)"
     sync_title_unknown: "Inoltro porte o qBit non disponibile"
+    port_refused: "Gluetun ha rifiutato la richiesta della porta inoltrata: aggiungi GET /v1/portforward alle route del ruolo Gluetun usato da Prismarr"
   session:
     label: "Sessione"
     ratio: "Rapporto"
@@ -4032,6 +4037,17 @@ deluge:
     list_title: "Vista lista"
     table: "Tabella"
     table_title: "Vista tabella"
+  vpn:
+    label: "VPN"
+    port_vpn: "Porta VPN"
+    port_deluge: "Porta Deluge"
+    sync_ok: "✓ Sincronizzata"
+    sync_ko: "✗ Non sincronizzata"
+    sync_unknown: "—"
+    sync_title_match: "Deluge è in ascolto sulla porta inoltrata da Gluetun"
+    sync_title_desync_tpl: "Gluetun inoltra la porta __VPN__ ma Deluge è in ascolto sulla __DELUGE__: imposta la porta in entrata di Deluge (Preferenze → Rete) sulla porta inoltrata"
+    sync_title_unknown: "Inoltro della porta Gluetun o Deluge non disponibile"
+    port_refused: "Gluetun ha rifiutato la richiesta della porta inoltrata: aggiungi GET /v1/portforward alle route del ruolo Gluetun usato da Prismarr"
 
 
 transmission:
@@ -5808,3 +5824,12 @@ flash:
     mismatch: "Le due nuove password non coincidono."
   csrf:
     invalid: "Token CSRF non valido."
+vpn_card:
+  label: "VPN"
+  connected: "Connesso a Gluetun"
+  error_auth: "Accesso rifiutato"
+  error_unreachable: "Gluetun non raggiungibile"
+  error_http: "Errore Gluetun (HTTP __CODE__)"
+  hint_auth: "Gluetun ha risposto HTTP __CODE__. Controlla nome utente e password (o la chiave API) in Impostazioni → Gluetun, e che il ruolo Gluetun consenta GET /v1/publicip/ip, /v1/vpn/status e /v1/portforward."
+  hint_unreachable: "Prismarr non è riuscito a connettersi a Gluetun. Controlla l'URL di Gluetun nelle impostazioni (di solito http://gluetun:8000) e che la porta del server di controllo sia raggiungibile da Prismarr."
+  hint_http: "Gluetun ha risposto HTTP __CODE__ alla richiesta dell'IP pubblico."
