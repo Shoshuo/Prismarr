@@ -423,7 +423,7 @@ dashboard:
     discover: "Vedi in Cerca"
     close: "Chiudi"
     runtime: '{min} min'
-    seasons: "{count} stagioni"
+    seasons: "{count, plural, one {# stagione} other {# stagioni}}"
     error: "Impossibile caricare l'anteprima"
     providers: "Disponibile su"
     trailer: 'Trailer'
