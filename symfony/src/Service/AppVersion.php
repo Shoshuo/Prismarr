@@ -31,6 +31,9 @@ class AppVersion implements ResetInterface
     // entries are simply ignored; they expire on their own after 1 h.
     private const CACHE_KEY      = 'app_version.releases.v2';
     private const CACHE_TTL      = 3600; // 1 hour
+    // A failed fetch is cached as an empty list for this long, so a GitHub
+    // outage costs one slow render per window instead of one per request.
+    private const FAILURE_CACHE_TTL = 120;
 
     /** Resolved once in the constructor: PRISMARR_VERSION, or the constant. */
     private readonly string $version;
@@ -102,8 +105,12 @@ class AppVersion implements ResetInterface
 
         $fetched = $this->fetchFromGithub();
         if ($fetched === null) {
-            // Don't poison the cache with a failure — let the next request
-            // try again (network may be intermittent). Return empty list.
+            // Cache the failure briefly: retrying on every request would make
+            // each admin Settings render wait for the curl timeout while
+            // GitHub is down. The next window tries again.
+            $item->set([]);
+            $item->expiresAfter(self::FAILURE_CACHE_TTL);
+            $this->cacheApp->save($item);
             return $this->releasesInProcess = [];
         }
 
@@ -117,7 +124,7 @@ class AppVersion implements ResetInterface
     /**
      * @return array<int, array{tag:string,name:string,body:string,body_html:string,published_at:string,html_url:string}>|null
      */
-    private function fetchFromGithub(): ?array
+    protected function fetchFromGithub(): ?array
     {
         $ch = curl_init();
         curl_setopt_array($ch, [

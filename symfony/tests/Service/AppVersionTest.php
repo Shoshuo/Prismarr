@@ -63,6 +63,48 @@ class AppVersionTest extends TestCase
         $this->assertSame($cached, $svc->releases());
     }
 
+    public function testReleasesCachesAGithubFailureBriefly(): void
+    {
+        // A GitHub outage must cost one slow (8 s) fetch per short window,
+        // not one per admin Settings render: the failure is cached as an
+        // empty list for 2 minutes, while successes keep the 1 h TTL.
+        $item = $this->createMock(CacheItemInterface::class);
+        $item->method('isHit')->willReturn(false);
+        $item->expects($this->once())->method('set')->with([]);
+        $item->expects($this->once())->method('expiresAfter')->with(120);
+
+        $pool = $this->createMock(CacheItemPoolInterface::class);
+        $pool->method('getItem')->willReturn($item);
+        $pool->expects($this->once())->method('save')->with($item);
+
+        $svc = new class ($pool, new NullLogger()) extends AppVersion {
+            protected function fetchFromGithub(): ?array
+            {
+                return null;
+            }
+        };
+        $this->assertSame([], $svc->releases());
+    }
+
+    public function testACachedFailureIsServedWithoutRefetching(): void
+    {
+        $item = $this->createMock(CacheItemInterface::class);
+        $item->method('isHit')->willReturn(true);
+        $item->method('get')->willReturn([]);
+
+        $pool = $this->createMock(CacheItemPoolInterface::class);
+        $pool->method('getItem')->willReturn($item);
+        $pool->expects($this->never())->method('save');
+
+        $svc = new class ($pool, new NullLogger()) extends AppVersion {
+            protected function fetchFromGithub(): ?array
+            {
+                throw new \LogicException('a cached failure must not trigger a fetch');
+            }
+        };
+        $this->assertSame([], $svc->releases());
+    }
+
     public function testLatestReturnsFirstTagFromCache(): void
     {
         $cached = [
