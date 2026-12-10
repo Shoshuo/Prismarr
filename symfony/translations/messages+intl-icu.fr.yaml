@@ -424,7 +424,7 @@ dashboard:
     discover: 'Voir dans Recherche'
     close: 'Fermer'
     runtime: '{min} min'
-    seasons: '{count} saisons'
+    seasons: '{count, plural, one {# saison} other {# saisons}}'
     error: "Impossible de charger l'aperçu"
     providers: 'Disponible sur'
     trailer: 'Bande-annonce'
