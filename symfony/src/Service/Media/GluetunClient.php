@@ -288,7 +288,7 @@ class GluetunClient implements ResetInterface
 
         if ($body === false || $code !== 200) {
             $this->lastFailure = self::classifyFailure($body === false, $code);
-            $this->logger->debug('GluetunClient GET failed', ['path' => $path, 'code' => $code]);
+            $this->logger->warning('GluetunClient GET failed', ['path' => $path, 'code' => $code]);
             return null;
         }
         $this->lastFailure = null;
