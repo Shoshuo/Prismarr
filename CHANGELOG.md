@@ -60,6 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Search page listeners are removed when you leave the page**, so `/` is no longer swallowed on other pages after a visit to Search, and the watchlist button stays in the interface language after a toggle.
 - **Search vocabulary keeps the last good build when most TMDb pages fail**, and smart search raises PHP's time limit so a slow TMDb returns its error instead of a fatal page.
 - **qBittorrent VPN card: false "Out of sync" with port forwarding off.** Gluetun answers `{"port":0}` when port forwarding is disabled; that was read as port 0 and compared with qBittorrent's listen port. It now counts as no forwarded port, so the badge shows unknown.
+- **Screen readers announce the quick-look as a dialog.** The quick-look modal is opened by hand rather than through Bootstrap, so it never got the `role="dialog"` that Bootstrap's `Modal.show()` adds; the `aria-modal` it sets was ignored and assistive tech saw a plain block of content. The modal shell now carries the role, pinned by a render test.
 
 ### Performance
 - **Dedicated cache pool for stale-while-revalidate datasets** (Bazarr, library, search vocabulary, app version): saving settings cleared the whole app cache and threw them all away.

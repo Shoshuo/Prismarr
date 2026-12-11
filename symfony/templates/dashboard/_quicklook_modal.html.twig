@@ -1,8 +1,10 @@
 {# Read-only quick-look modal shell for the dashboard. A delegated click handler
    (see index.html.twig) opens it, fetches the matching quick-look fragment, and
    swaps the body into [data-ql-body]. Manual (Bootstrap-less) modal, matching the
-   dashboard's other delegated handlers. #}
-<div class="modal modal-blur fade" id="ql-modal" tabindex="-1" aria-hidden="true">
+   dashboard's other delegated handlers. Being manual, Bootstrap's Modal.show()
+   never adds role="dialog", so it is set here: without it, the aria-modal that
+   qlOpen() toggles is ignored and screen readers don't announce a dialog. #}
+<div class="modal modal-blur fade" id="ql-modal" role="dialog" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered modal-lg" role="document">
     <div class="modal-content ql-modal-content">
       <div data-ql-body>
