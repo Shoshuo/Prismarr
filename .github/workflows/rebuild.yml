@@ -1,0 +1,136 @@
+name: Weekly rebuild
+
+# Rebuilds the latest stable release every week so the published image picks
+# up OS and base-image security fixes (Alpine packages via `apk upgrade`,
+# FrankenPHP image refreshes) without waiting for a new Prismarr release.
+#
+# Same code, same version: the job checks out the latest stable tag (vX.Y.Z),
+# rebuilds it from scratch (no layer cache, base image pulled again) and pushes
+# it under the same tags as the Release workflow (X.Y.Z, X.Y, X, latest).
+# It never touches `:beta`, never creates a tag or a GitHub release.
+#
+# The image is scanned with Trivy before it is pushed: if the rebuild still
+# carries a fixable CRITICAL vulnerability, the job fails and the published
+# image is left as it was.
+#
+# Required repository secrets (same as Release):
+#   - DOCKERHUB_USERNAME
+#   - DOCKERHUB_TOKEN
+# Optional repository variable:
+#   - DOCKERHUB_IMAGE  (defaults to "shoshuo/prismarr")
+
+on:
+  schedule:
+    - cron: "0 4 * * 1"  # Mondays 04:00 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: docker-publish
+  cancel-in-progress: false
+
+jobs:
+  rebuild:
+    name: Rebuild latest stable release
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Find the latest stable tag
+        id: ver
+        run: |
+          tag=$(git ls-remote --tags --refs "https://github.com/${{ github.repository }}.git" 'v*' \
+            | sed 's#.*refs/tags/##' \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+            | sort -V | tail -n1)
+          if [ -z "$tag" ]; then
+            echo "No stable tag found" >&2
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          echo "Rebuilding $tag" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Checkout the release tag
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ steps.ver.outputs.tag }}
+
+      - name: Set up QEMU (arm64 emulation)
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Resolve image name
+        id: image
+        run: echo "name=${{ vars.DOCKERHUB_IMAGE || 'shoshuo/prismarr' }}" >> "$GITHUB_OUTPUT"
+
+      - name: Docker metadata (tags + labels)
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ steps.image.outputs.name }}
+          tags: |
+            type=semver,pattern={{version}},value=${{ steps.ver.outputs.tag }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ steps.ver.outputs.tag }}
+            type=semver,pattern={{major}},value=${{ steps.ver.outputs.tag }}
+            type=raw,value=latest
+          labels: |
+            org.opencontainers.image.title=Prismarr
+            org.opencontainers.image.description=Self-hosted media stack dashboard — Radarr, Sonarr, Prowlarr, Jellyseerr, qBittorrent, TMDb in one Symfony UI.
+            org.opencontainers.image.licenses=AGPL-3.0-or-later
+            org.opencontainers.image.source=https://github.com/Shoshuo/Prismarr
+            org.opencontainers.image.url=https://github.com/Shoshuo/Prismarr
+            org.opencontainers.image.documentation=https://github.com/Shoshuo/Prismarr#readme
+            org.opencontainers.image.vendor=Prismarr
+            org.opencontainers.image.version=${{ steps.ver.outputs.tag }}
+
+      # amd64 only, loaded into the local Docker so Trivy can scan it before
+      # anything is published. No cache: a cached `apk upgrade` layer would
+      # bring back last week's packages.
+      - name: Build for the scan (linux/amd64)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/frankenphp/Dockerfile
+          platforms: linux/amd64
+          load: true
+          push: false
+          pull: true
+          no-cache: true
+          tags: prismarr-rebuild:scan
+          build-args: |
+            PRISMARR_VERSION=${{ steps.ver.outputs.version }}
+          provenance: false
+
+      # Trivy runs from its own image, pinned by digest (0.77.0), rather than
+      # through a third-party action that a moved tag could swap out.
+      - name: Scan with Trivy (fail on fixable CRITICAL)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --quiet --ignore-unfixed --severity CRITICAL --exit-code 1 prismarr-rebuild:scan
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push (linux/amd64 + linux/arm64)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/frankenphp/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          pull: true
+          no-cache: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            PRISMARR_VERSION=${{ steps.ver.outputs.version }}
+          provenance: false
