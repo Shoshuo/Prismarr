@@ -1,4 +1,4 @@
-FROM dunglas/frankenphp:1.13.2-php8.4-alpine
+FROM dunglas/frankenphp:1.14.2-php8.4-alpine
 
 # ── Build-time version injection ────────────────────────────────────────
 # The release workflow passes `--build-arg PRISMARR_VERSION=$TAG`, the beta
@@ -33,6 +33,11 @@ RUN if [ "$TARGETARCH" = "arm64" ]; then \
     tar -C / -Jxpf /tmp/s6-overlay-noarch.tar.xz && \
     tar -C / -Jxpf /tmp/s6-overlay-arch.tar.xz && \
     rm /tmp/s6-overlay-*.tar.xz
+
+# ── OS security fixes ───────────────────────────────────────────────────
+# The base image only moves on FrankenPHP releases: pull Alpine fixes
+# (openssl, curl, busybox, libxml2...) at every build instead of waiting.
+RUN apk upgrade --no-cache
 
 # ── System libs + extensions ────────────────────────────────────────────
 # Runtime libs stay; build-time deps (including git/zip used only by
