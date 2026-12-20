@@ -5,6 +5,22 @@ All notable changes to Prismarr are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Security
+- **The SSRF guard caches its DNS lookups.** Every guarded outbound call (Bazarr, Emby, Tautulli, Tracearr, Test buttons, settings import) resolved the service host with no cache and no timeout, so a slow or dead DNS resolver stalled each of those requests. Answers, failures included, are now kept for 60 s (300 s when the lookup itself was slow); IP literals still skip DNS.
+
+### Fixed
+- **Episode air dates no longer move a day west of UTC.** The season list, Missing and Cutoff Unmet tables converted Sonarr's air date (a broadcast day anchored at midnight UTC) to the display timezone, so users with a negative UTC offset saw the previous day. They show the day as Sonarr has it.
+- **Empty dates show "—".** The date and time filters rendered an empty cell for a missing value (missing-films digital release, Prowlarr task next run, ...).
+- **A corrupted display timezone no longer breaks pages.** A stored timezone the settings form would have refused is ignored and the system zone is used.
+- **Seerr Requests page loads faster.** Request titles reuse the 6 h title cache of the Issues page instead of up to 20 TMDb lookups through Seerr on every page and filter change.
+- **Ctrl+K search recovers within seconds** when a Radarr or Sonarr instance was briefly unreachable: a partial search index is kept for 5 s instead of 60.
+- **Settings no longer waits on GitHub on every load during an outage.** A failed release-list fetch is cached for 2 minutes.
+- **"1 season", not "1 seasons"** in the quick-look meta line (EN, FR, IT).
+- **The films warnings banner keeps its format** after the async refresh (it switched to a French "source : message").
+- **Failed Gluetun and Tautulli calls are logged** as warnings; they were silent at the default log level.
+
 ## [1.4.0] - 2026-12-19
 
 ### Added

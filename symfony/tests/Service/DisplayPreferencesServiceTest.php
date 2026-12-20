@@ -216,16 +216,54 @@ class DisplayPreferencesServiceTest extends TestCase
         $this->assertNull($prefs->formatDateTime(null, true));
     }
 
-    public function testInvalidStoredTimezoneFallsBackToRawDatetime(): void
+    /**
+     * The admin save path only accepts \DateTimeZone::listIdentifiers() values.
+     * The read path must apply the SAME rule: new \DateTimeZone() alone also
+     * swallows abbreviations ('EST') and UTC offsets ('+02:00') that the admin
+     * form would have refused, so a hand-edited row would behave differently
+     * from anything the UI can produce.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function nonIdentifierZones(): iterable
     {
-        // An invalid timezone in the DB must not crash the render.
+        yield 'abbreviation' => ['EST'];
+        yield 'positive offset' => ['+02:00'];
+        yield 'negative offset' => ['-0530'];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('nonIdentifierZones')]
+    public function testNonIdentifierStoredTimezoneFallsBackToSystemZone(string $stored): void
+    {
+        $prefs = $this->serviceWith(['display_timezone' => $stored]);
+
+        $this->assertSame(date_default_timezone_get(), $prefs->getTimezone());
+    }
+
+    public function testIsValidTimezoneMatchesTheAdminRule(): void
+    {
+        $this->assertTrue(DisplayPreferencesService::isValidTimezone('Europe/Paris'));
+        $this->assertTrue(DisplayPreferencesService::isValidTimezone('UTC'));
+        $this->assertFalse(DisplayPreferencesService::isValidTimezone('EST'));
+        $this->assertFalse(DisplayPreferencesService::isValidTimezone('+02:00'));
+        $this->assertFalse(DisplayPreferencesService::isValidTimezone(''));
+        $this->assertFalse(DisplayPreferencesService::isValidTimezone('Not/A-Real/Zone'));
+    }
+
+    public function testInvalidStoredTimezoneFallsBackToSystemZone(): void
+    {
+        // A corrupted/hand-edited timezone in the DB must not crash the render.
+        // getTimezone() now validates at the source and falls back to the system
+        // default zone (a real zone), so raw Twig date(tz) call sites — which
+        // hand the value straight to new \DateTimeZone() — can't fatal either.
         $dt = new \DateTimeImmutable('2026-04-21 14:30:00', new \DateTimeZone('Europe/Paris'));
         $prefs = $this->serviceWith([
             'display_timezone'    => 'Not/A-Real/Zone',
             'display_time_format' => '24h',
         ]);
 
-        // The raw Paris-tz datetime is used verbatim.
-        $this->assertSame('14:30', $prefs->formatTime($dt));
+        $this->assertSame(date_default_timezone_get(), $prefs->getTimezone());
+        $expected = $dt->setTimezone(new \DateTimeZone(date_default_timezone_get()))->format('H:i');
+        $this->assertSame($expected, $prefs->formatTime($dt));
     }
 }

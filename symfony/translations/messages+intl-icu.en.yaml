@@ -425,7 +425,7 @@ dashboard:
     discover: 'View in Search'
     close: 'Close'
     runtime: '{min} min'
-    seasons: '{count} seasons'
+    seasons: '{count, plural, one {# season} other {# seasons}}'
     error: "Couldn't load the preview"
     providers: 'Available on'
     trailer: 'Trailer'
