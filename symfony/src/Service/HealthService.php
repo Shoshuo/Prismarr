@@ -375,10 +375,16 @@ class HealthService implements ResetInterface
                 if ($this->statusPool !== null) {
                     // Same write statusFor() makes; if another request stored
                     // this key meanwhile, its value wins, as it would there.
-                    $result = $this->statusPool->get($this->poolKey($key), static function (ItemInterface $item) use ($result): array {
-                        $item->expiresAfter(self::CACHE_TTL);
-                        return $result;
-                    });
+                    try {
+                        $result = $this->statusPool->get($this->poolKey($key), static function (ItemInterface $item) use ($result): array {
+                            $item->expiresAfter(self::CACHE_TTL);
+                            return $result;
+                        });
+                    } catch (\Throwable) {
+                        // The probe already ran: keep its result for this
+                        // request rather than re-pinging, even if the pool
+                        // can't store it.
+                    }
                 }
                 $this->remember($key, $result, time());
             }
