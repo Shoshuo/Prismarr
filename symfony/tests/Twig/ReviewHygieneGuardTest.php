@@ -92,4 +92,56 @@ class ReviewHygieneGuardTest extends TestCase
         }
         $this->assertSame([], $offenders, "`x|default(true)` turns a deliberate false into true — use `(x ?? true)`:\n" . implode("\n", $offenders));
     }
+
+    /**
+     * Live check on :beta (2026-11-07): Plex users' avatars are absolute
+     * plex.tv URLs, and the Seerr pages prefixed the Seerr URL onto them.
+     * Avatars go through seerr_avatar() (Twig) or seerrAvatar() (page JS),
+     * which resolve Seerr paths and drop absolute URLs.
+     */
+    public function testSeerrPagesNeverConcatenateTheServiceUrlOntoAnAvatar(): void
+    {
+        $offenders = [];
+        foreach (glob(self::ROOT . 'templates/jellyseerr/*.twig') ?: [] as $file) {
+            $src = (string) file_get_contents($file);
+            if (preg_match_all("/\\{\\{\\s*service_url\\s*\\}\\}(?:'\\s*\\+|\\{\\{)|service_url\\s*~/", $src, $m)) {
+                $offenders[] = basename($file) . ': ' . implode(', ', $m[0]);
+            }
+        }
+        $this->assertSame([], $offenders, "use seerr_avatar(x, service_url) / seerrAvatar(x):\n" . implode("\n", $offenders));
+
+        // Live check: the request cards had no placeholder at all, so a Plex
+        // requester's avatar was an empty square.
+        $this->assertStringContainsString('{% if not userAvatar %}{{ userName|first|upper }}{% endif %}', self::src('templates/jellyseerr/index.html.twig'));
+    }
+
+    /**
+     * MT-11 (review 2026-11-06): `h.date.substring(0, 10)` on an ISO instant
+     * is the UTC day — an evening grab west of UTC reads as tomorrow. Client
+     * dates go through window._prismarrFmtDate(new Date(…)): the viewer's
+     * zone and the Display date-format preference.
+     */
+    public function testNoTemplateSlicesTheUtcDayOutOfATimestamp(): void
+    {
+        $offenders = [];
+        $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(__DIR__ . '/../../templates', \FilesystemIterator::SKIP_DOTS));
+        foreach ($it as $file) {
+            if (!str_ends_with((string) $file, '.twig')) {
+                continue;
+            }
+            // JS `.substring(0, 10)` and Twig `|slice(0,10)` alike (live check on
+            // :beta: the Seerr pages' first render is Twig). A `data-*`
+            // attribute is a sort key the page JS compares as text, not a
+            // displayed date, so it may stay ISO.
+            foreach (preg_split('/\R/', (string) file_get_contents((string) $file)) ?: [] as $n => $line) {
+                if (preg_match('/\bdata-[a-z-]+="[^"]*(?:[Dd]ate|At)\s*\|\s*slice/', $line)) {
+                    continue;
+                }
+                if (preg_match_all('/[A-Za-z_]*(?:[Dd]ate|At)\b\s*(?:\.\s*(?:substring|substr|slice)\(|\|\s*slice\()\s*0\s*,\s*10\s*\)/', $line, $m)) {
+                    $offenders[] = basename((string) $file) . ':' . ($n + 1) . ': ' . implode(', ', $m[0]);
+                }
+            }
+        }
+        $this->assertSame([], $offenders, "a timestamp sliced to 10 chars is the UTC day — use `|prismarr_date` (Twig) or window._prismarrFmtDate(new Date(x)) (JS):\n" . implode("\n", $offenders));
+    }
 }
