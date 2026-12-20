@@ -6,6 +6,7 @@ use App\Service\ConfigService;
 use App\Service\HealthService;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\Service\ResetInterface;
+use App\Service\Http\ConcurrentCurl;
 
 /**
  * Read-only client for the Tautulli API (current Plex activity).
@@ -948,7 +949,7 @@ class TautulliClient implements ResetInterface
             CURLOPT_SSL_VERIFYHOST => 2,
             CURLOPT_HTTPHEADER     => ['Accept: application/json'],
         ]);
-        $body = curl_exec($ch);
+        $body = ConcurrentCurl::exec($ch);
         $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $err  = curl_error($ch);
         curl_close($ch);

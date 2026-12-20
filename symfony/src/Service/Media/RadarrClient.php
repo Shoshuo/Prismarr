@@ -7,6 +7,7 @@ use App\Exception\ServiceNotConfiguredException;
 use App\Service\ServiceInstanceProvider;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\Service\ResetInterface;
+use App\Service\Http\ConcurrentCurl;
 
 class RadarrClient implements ResetInterface
 {
@@ -2057,7 +2058,7 @@ class RadarrClient implements ResetInterface
     {
         curl_setopt_array($ch, $opts);
         /** @var string|false $body */
-        $body = curl_exec($ch);
+        $body = ConcurrentCurl::exec($ch);
         $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $err  = curl_error($ch);
         $timedOutAfterConnect = curl_errno($ch) === CURLE_OPERATION_TIMEDOUT

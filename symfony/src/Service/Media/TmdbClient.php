@@ -10,6 +10,7 @@ use Psr\Log\LoggerInterface;
 use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\Cache\ItemInterface;
 use Symfony\Contracts\Service\ResetInterface;
+use App\Service\Http\ConcurrentCurl;
 
 class TmdbClient implements ResetInterface
 {
@@ -407,7 +408,7 @@ class TmdbClient implements ResetInterface
     {
         curl_setopt_array($ch, $opts);
         /** @var string|false $body */
-        $body = curl_exec($ch);
+        $body = ConcurrentCurl::exec($ch);
         $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $err  = curl_error($ch);
         $timedOutAfterConnect = curl_errno($ch) === CURLE_OPERATION_TIMEDOUT

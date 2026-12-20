@@ -6,6 +6,7 @@ use App\Service\ConfigService;
 use App\Service\HealthService;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\Service\ResetInterface;
+use App\Service\Http\ConcurrentCurl;
 
 /**
  * Read-only client for the Emby Server REST API (current playback activity).
@@ -369,7 +370,7 @@ class EmbyClient implements ResetInterface
             // in Emby's access log or a proxy log.
             CURLOPT_HTTPHEADER     => ['Accept: application/json', 'X-Emby-Token: ' . $this->apiKey],
         ]);
-        $body = curl_exec($ch);
+        $body = ConcurrentCurl::exec($ch);
         $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $err  = curl_error($ch);
         curl_close($ch);
