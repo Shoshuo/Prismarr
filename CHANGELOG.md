@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Performance
-- **The health status sweep checks services in parallel.** When the 10 s status cache was cold, the request that found it (the topbar poll or the dashboard) pinged every service one after another and waited for the sum, 15-25 s with a few slow or down services. Cache misses are now probed concurrently, so that request waits about as long as the slowest service. Statuses, latencies, caching and the circuit breaker are unchanged.
+- **The health status sweep checks services in parallel.** When the 10 s status cache was cold, the request that found it (the topbar poll or the dashboard) pinged every service one after another and waited for the sum, 15-25 s with a few slow or down services. Cache misses are now probed concurrently, so that request waits about as long as the slowest service. Statuses, caching and the circuit breaker are unchanged.
 
 ## [1.4.0] - 2026-12-19
 
