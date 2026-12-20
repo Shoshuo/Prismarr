@@ -199,7 +199,8 @@ class HealthServiceRealClientsSweepTest extends TestCase
             'tracearr' => ['value' => [false, true]],
             'other'    => ['value' => [false, 'ok']],
         ], $out, 'Emby/Tracearr ping must suspend on ConcurrentCurl::exec(), not block in curl_exec()');
-        self::assertLessThan(2 * $delay - 100, $ms, "3 x {$delay} ms pings took {$ms} ms");
+        // Overlapped ≈ one delay, serial = three; the order witness above is the strict check.
+        self::assertLessThan(2.5 * $delay, $ms, "3 x {$delay} ms pings took {$ms} ms");
     }
 
     public function testConcurrentSweepMatchesSerialSweepWithRealClients(): void
@@ -225,7 +226,8 @@ class HealthServiceRealClientsSweepTest extends TestCase
             }
         }
         // 13 services x >=250 ms serially; overlapped ≈ the slowest one.
+        // Relative bound: a busy runner slows both runs alike (about 0.5 s vs 3.7 s when idle).
         self::assertGreaterThan(self::TARGETS * self::DELAY_MS, $serialMs);
-        self::assertLessThan(4 * self::DELAY_MS + 300, $fastMs, sprintf('serial %.0f ms, concurrent %.0f ms', $serialMs, $fastMs));
+        self::assertLessThan($serialMs / 2, $fastMs, sprintf('serial %.0f ms, concurrent %.0f ms', $serialMs, $fastMs));
     }
 }

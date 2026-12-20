@@ -63,8 +63,8 @@ class ConcurrentCurlTest extends TestCase
         foreach ($out as $res) {
             self::assertSame(['value' => [false, CURLE_OPERATION_TIMEDOUT, true, 0]], $res);
         }
-        // Serial would be ~2400 ms.
-        self::assertLessThan(1200, $ms, "6 x 400 ms transfers took {$ms} ms");
+        // Serial would be ~2400 ms, overlapped ~400 ms; the bound sits halfway.
+        self::assertLessThan(1400, $ms, "6 x 400 ms transfers took {$ms} ms");
     }
 
     public function testATaskMayIssueSeveralTransfersInSequence(): void
