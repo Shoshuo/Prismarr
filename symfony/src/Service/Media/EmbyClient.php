@@ -4,9 +4,9 @@ namespace App\Service\Media;
 
 use App\Service\ConfigService;
 use App\Service\HealthService;
+use App\Service\Http\ConcurrentCurl;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\Service\ResetInterface;
-use App\Service\Http\ConcurrentCurl;
 
 /**
  * Read-only client for the Emby Server REST API (current playback activity).

@@ -4,10 +4,10 @@ namespace App\Service\Media;
 
 use App\Entity\ServiceInstance;
 use App\Exception\ServiceNotConfiguredException;
+use App\Service\Http\ConcurrentCurl;
 use App\Service\ServiceInstanceProvider;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\Service\ResetInterface;
-use App\Service\Http\ConcurrentCurl;
 
 class RadarrClient implements ResetInterface
 {

@@ -4,9 +4,9 @@ namespace App\Service\Media\Usenet;
 
 use App\Exception\ServiceNotConfiguredException;
 use App\Service\ConfigService;
+use App\Service\Http\ConcurrentCurl;
 use App\Service\Media\ServiceHealthCache;
 use Psr\Log\LoggerInterface;
-use App\Service\Http\ConcurrentCurl;
 
 /**
  * SABnzbd download client. Talks the JSON API at `{url}/api?mode=…&apikey=…`.

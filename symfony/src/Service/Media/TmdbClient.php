@@ -6,11 +6,11 @@ use App\Service\Media\ServiceHealthCache;
 use App\Exception\ServiceNotConfiguredException;
 use App\Service\ConfigService;
 use App\Service\DisplayPreferencesService;
+use App\Service\Http\ConcurrentCurl;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\Cache\ItemInterface;
 use Symfony\Contracts\Service\ResetInterface;
-use App\Service\Http\ConcurrentCurl;
 
 class TmdbClient implements ResetInterface
 {

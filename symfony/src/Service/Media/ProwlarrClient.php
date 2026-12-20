@@ -4,9 +4,9 @@ namespace App\Service\Media;
 
 use App\Exception\ServiceNotConfiguredException;
 use App\Service\ConfigService;
+use App\Service\Http\ConcurrentCurl;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\Service\ResetInterface;
-use App\Service\Http\ConcurrentCurl;
 
 class ProwlarrClient implements ResetInterface
 {

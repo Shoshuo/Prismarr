@@ -4,11 +4,11 @@ namespace App\Service\Media;
 
 use App\Service\ConfigService;
 use App\Service\HealthService;
+use App\Service\Http\ConcurrentCurl;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\Cache\ItemInterface;
 use Symfony\Contracts\Service\ResetInterface;
-use App\Service\Http\ConcurrentCurl;
 
 /**
  * Read-only client for the Tracearr public API (Plex / Jellyfin / Emby
