@@ -6,6 +6,7 @@ use App\Service\Media\ServiceHealthCache;
 use App\Exception\ServiceNotConfiguredException;
 use App\Service\ConfigService;
 use App\Service\DisplayPreferencesService;
+use App\Service\Http\ConcurrentCurl;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\Cache\ItemInterface;
@@ -407,7 +408,7 @@ class TmdbClient implements ResetInterface
     {
         curl_setopt_array($ch, $opts);
         /** @var string|false $body */
-        $body = curl_exec($ch);
+        $body = ConcurrentCurl::exec($ch);
         $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $err  = curl_error($ch);
         $timedOutAfterConnect = curl_errno($ch) === CURLE_OPERATION_TIMEDOUT

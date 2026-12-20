@@ -261,6 +261,42 @@ class DashboardControllerTest extends TestCase
         self::assertSame('', $build(null)->widgetTransmission()->getContent());
     }
 
+    /** The cold sweep (every service probed at once) runs before the per-service reads. */
+    public function testServicesHealthWarmsBeforeReadingStatuses(): void
+    {
+        $calls  = [];
+        $health = $this->createMock(HealthService::class);
+        $health->expects(self::once())->method('warmAll')->willReturnCallback(function () use (&$calls): void {
+            $calls[] = 'warmAll';
+        });
+        $health->method('statusFor')->willReturnCallback(function () use (&$calls): array {
+            $calls[] = 'statusFor';
+            return ['status' => 'up', 'latencyMs' => 5];
+        });
+
+        $instances = $this->createMock(ServiceInstanceProvider::class);
+        $instances->method('getEnabled')->willReturn([]);
+
+        $controller = new DashboardController(
+            $health,
+            $this->createMock(RadarrClient::class),
+            $this->createMock(SonarrClient::class),
+            $this->createMock(JellyseerrClient::class),
+            $this->createMock(TmdbClient::class),
+            $this->createMock(WatchlistItemRepository::class),
+            $instances,
+            new NullLogger(),
+            $this->createMock(TranslatorInterface::class),
+            $this->createMock(CacheInterface::class),
+            $this->createMock(TautulliClient::class), new DashboardLayoutService($this->createMock(ConfigService::class)),
+        );
+
+        (new ReflectionMethod(DashboardController::class, 'servicesHealth'))->invoke($controller);
+
+        self::assertSame('warmAll', $calls[0] ?? null);
+        self::assertContains('statusFor', $calls);
+    }
+
     /** Every HealthCatalog service gets a chip once configured — no hardcoded subset. */
     public function testServicesHealthCoversEveryCatalogService(): void
     {

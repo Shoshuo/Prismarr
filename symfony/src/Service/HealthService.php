@@ -3,6 +3,7 @@
 namespace App\Service;
 
 use App\Entity\ServiceInstance;
+use App\Service\Http\ConcurrentCurl;
 use App\Service\Media\BazarrClient;
 use App\Service\Media\DelugeClient;
 use App\Service\Media\JellyseerrClient;
@@ -38,6 +39,14 @@ use Symfony\Contracts\Service\ResetInterface;
 class HealthService implements ResetInterface
 {
     private const CACHE_TTL = 10;
+
+    /**
+     * Services whose ping does synchronous work before its first transfer
+     * (Bazarr / Tautulli / Tracearr / Emby clients run the SSRF guard's DNS
+     * lookup inline): started first in a concurrent sweep so that work isn't
+     * counted in other services' latency. See sweep().
+     */
+    private const SYNC_SETUP_FIRST = ['bazarr', 'tautulli', 'tracearr', 'emby'];
 
     /**
      * Pool key of the cache "generation" — a random token mixed into every
@@ -92,6 +101,10 @@ class HealthService implements ResetInterface
         // Gluetun (VPN control server) — only for its "Test connection"
         // (diagnoseGluetun()); same nullable + last convention.
         private readonly ?GluetunClient    $gluetun = null,
+        // Runs a cold sweep's probes so their HTTP round-trips overlap (see
+        // warmAll()). Null (legacy positional test constructors) keeps the
+        // one-service-at-a-time path.
+        private readonly ?ConcurrentCurl   $concurrent = null,
     ) {}
 
     /**
@@ -145,10 +158,10 @@ class HealthService implements ResetInterface
      */
     public function statusFor(string $service, ?string $instanceSlug = null): array
     {
-        $key = $instanceSlug !== null ? $service . ':' . $instanceSlug : $service;
+        $key = self::memoKey($service, $instanceSlug);
         $now = time();
-        if (isset($this->statusCache[$key]) && ($now - $this->statusCache[$key]['at']) < self::CACHE_TTL) {
-            return $this->statusCache[$key]['result'];
+        if (($memo = $this->memoized($key, $now)) !== null) {
+            return $memo;
         }
 
         // Shared pool first (cache.app) — one probe sweep per TTL for the
@@ -226,6 +239,191 @@ class HealthService implements ResetInterface
     {
         $this->statusCache[$key] = ['result' => $result, 'at' => $now];
         return $result;
+    }
+
+    private static function memoKey(string $service, ?string $instanceSlug): string
+    {
+        return $instanceSlug !== null ? $service . ':' . $instanceSlug : $service;
+    }
+
+    /** @return array{status: ?string, latencyMs: ?int}|null the in-process memo, while still fresh */
+    private function memoized(string $key, int $now): ?array
+    {
+        if (isset($this->statusCache[$key]) && ($now - $this->statusCache[$key]['at']) < self::CACHE_TTL) {
+            return $this->statusCache[$key]['result'];
+        }
+        return null;
+    }
+
+    /**
+     * Probe every status the health lists read (each HealthCatalog service
+     * and each enabled Radarr/Sonarr instance) at once when the cache is
+     * cold. Callers that then read statusFor() / isHealthy() over that set
+     * get memo hits, so a cold sweep costs about the slowest ping instead of
+     * the sum of all of them. Never throws: anything left unresolved is
+     * computed by statusFor() the usual way.
+     */
+    public function warmAll(): void
+    {
+        if ($this->concurrent === null) {
+            return;
+        }
+        try {
+            $targets = [];
+            foreach ([ServiceInstance::TYPE_RADARR, ServiceInstance::TYPE_SONARR] as $type) {
+                foreach ($this->instances?->getEnabled($type) ?? [] as $instance) {
+                    $targets[] = [$type, $instance->getSlug()];
+                }
+            }
+            foreach (array_keys(HealthCatalog::FLAT_SERVICES) as $service) {
+                $targets[] = [$service, null];
+            }
+            $this->warm($targets);
+        } catch (\Throwable) {
+            // statusFor() takes over, one service at a time.
+        }
+    }
+
+    /**
+     * Cold-sweep accelerator. Every target that is neither memoized nor in
+     * the shared pool gets its probe (the exact computeStatus() statusFor()
+     * would run) executed concurrently (ConcurrentCurl), and the result is
+     * stored exactly where statusFor() stores it (pool with CACHE_TTL under
+     * the current generation, then the memo). The caller's statusFor() calls
+     * are then memo hits.
+     *
+     * Purely an accelerator: anything not resolved here (no runner wired, a
+     * probe that threw, a pool error) is simply left for statusFor() to
+     * compute the usual way. Results, cache entries, breaker reads/writes
+     * and exception handling stay identical; only wall time changes.
+     *
+     * Across requests, sweeps are serialized through the pool's own
+     * stampede lock on one per-generation key (never saved): a second
+     * request arriving mid-sweep waits for it, then finds the statuses
+     * cached. That is the per-key protection statusFor() gets from the pool,
+     * at sweep granularity.
+     *
+     * @param list<array{0: string, 1: ?string}> $targets [service, instanceSlug]
+     */
+    private function warm(array $targets): void
+    {
+        if ($this->concurrent === null || count($targets) < 2) {
+            return;
+        }
+        // Read-only pass first: a warm (or nearly warm) call must not queue
+        // behind another request's sweep lock, which LockRegistry also shares
+        // with unrelated cache.app keys hashing to the same slot.
+        try {
+            if (count($this->collectMisses($targets, time())) < 2) {
+                return;
+            }
+        } catch (\Throwable) {
+            return; // pool trouble: statusFor() takes over, one service at a time
+        }
+        if ($this->statusPool === null) {
+            $this->sweep($targets);
+            return;
+        }
+        try {
+            $this->statusPool->get($this->poolKey('sweep_lock'), function (ItemInterface $item, bool &$save) use ($targets): bool {
+                $save = false;
+                $this->sweep($targets);
+                return true;
+            });
+        } catch (\Throwable) {
+            // Pool trouble: statusFor() takes over, one service at a time.
+        }
+    }
+
+    /** @param list<array{0: string, 1: ?string}> $targets */
+    private function sweep(array $targets): void
+    {
+        if ($this->concurrent === null) {
+            return;
+        }
+        try {
+            // Re-checked under the lock: another request may have just filled them.
+            $misses = $this->collectMisses($targets, time());
+            if (count($misses) < 2) {
+                return; // nothing to overlap: statusFor() handles a lone miss as before
+            }
+
+            // Curl timeouts are safe whatever the order: ConcurrentCurl runs
+            // every probe up to its first transfer before it drives any
+            // transfer, so a stalled synchronous step (the SSRF guard's DNS
+            // lookup) can't time out, and mark down, a healthy service.
+            // The order still matters for LATENCY: each probe's timer starts
+            // when its fiber starts, and probes run one after another until
+            // their first transfer. Probes with synchronous setup therefore
+            // start FIRST, so a slow lookup isn't counted in every other
+            // service's round-trip (false "slow"). Within that group an
+            // earlier probe's latency can still include a later one's lookup.
+            $first = array_filter($misses, static fn (array $t): bool => in_array($t[0], self::SYNC_SETUP_FIRST, true));
+            $misses = $first + array_diff_key($misses, $first);
+
+            $tasks = [];
+            foreach ($misses as $key => [$service, $instanceSlug]) {
+                $tasks[$key] = fn (): array => $this->computeStatus($service, $instanceSlug);
+            }
+
+            foreach ($this->concurrent->run($tasks) as $key => $outcome) {
+                if (!isset($outcome['value']) || !is_array($outcome['value'])) {
+                    continue; // threw: statusFor() re-runs it and surfaces the error as before
+                }
+                /** @var array{status: ?string, latencyMs: ?int} $result */
+                $result = $outcome['value'];
+                if ($this->statusPool !== null) {
+                    // Same write statusFor() makes; if another request stored
+                    // this key meanwhile, its value wins, as it would there.
+                    try {
+                        $result = $this->statusPool->get($this->poolKey($key), static function (ItemInterface $item) use ($result): array {
+                            $item->expiresAfter(self::CACHE_TTL);
+                            return $result;
+                        });
+                    } catch (\Throwable) {
+                        // The probe already ran: keep its result for this
+                        // request rather than re-pinging, even if the pool
+                        // can't store it.
+                    }
+                }
+                $this->remember($key, $result, time());
+            }
+        } catch (\Throwable) {
+            // Whatever is already memoized is valid; statusFor() does the rest.
+        }
+    }
+
+    /**
+     * Targets with neither a memo nor a pool entry. Read-only (never computes
+     * or saves); pool hits are copied into the memo on the way.
+     *
+     * @param list<array{0: string, 1: ?string}> $targets
+     * @return array<string, array{0: string, 1: ?string}> memo key => target
+     */
+    private function collectMisses(array $targets, int $now): array
+    {
+        $misses = [];
+        foreach ($targets as [$service, $instanceSlug]) {
+            $key = self::memoKey($service, $instanceSlug);
+            if (isset($misses[$key]) || $this->memoized($key, $now) !== null) {
+                continue;
+            }
+            if ($this->statusPool !== null) {
+                /** @var mixed $hit the stored status array on a hit, null on a miss */
+                $hit = $this->statusPool->get($this->poolKey($key), static function (ItemInterface $item, bool &$save): ?array {
+                    $save = false;
+                    return null;
+                });
+                if (is_array($hit)) {
+                    /** @var array{status: ?string, latencyMs: ?int} $hit only ever written by statusFor()/sweep() */
+                    $this->remember($key, $hit, $now);
+                    continue;
+                }
+            }
+            $misses[$key] = [$service, $instanceSlug];
+        }
+
+        return $misses;
     }
 
     private function pingFor(string $service, ?string $instanceSlug): ?bool

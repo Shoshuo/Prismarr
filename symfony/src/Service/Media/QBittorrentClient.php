@@ -4,6 +4,7 @@ namespace App\Service\Media;
 
 use App\Exception\ServiceNotConfiguredException;
 use App\Service\ConfigService;
+use App\Service\Http\ConcurrentCurl;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\Service\ResetInterface;
 
@@ -775,7 +776,7 @@ class QBittorrentClient implements ResetInterface
             CURLOPT_HEADER         => true,
         ]);
 
-        $response = curl_exec($ch);
+        $response = ConcurrentCurl::exec($ch);
         $code     = curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $err      = curl_error($ch);
         if ($response === false) {
@@ -993,10 +994,10 @@ class QBittorrentClient implements ResetInterface
     protected function exec(\CurlHandle $ch, array $opts): array
     {
         curl_setopt_array($ch, $opts);
-        // curl_exec() IS curl_exec() outside a runner-owned fiber;
+        // ConcurrentCurl::exec() IS curl_exec() outside a runner-owned fiber;
         // inside one (the health sweep) the transfer overlaps its siblings.
         /** @var string|false $body */
-        $body = curl_exec($ch);
+        $body = ConcurrentCurl::exec($ch);
         $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $err  = curl_error($ch);
         $timedOutAfterConnect = curl_errno($ch) === CURLE_OPERATION_TIMEDOUT
