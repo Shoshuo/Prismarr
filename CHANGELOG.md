@@ -5,6 +5,19 @@ All notable changes to Prismarr are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Security
+- **Torrent add-by-URL refuses every spelling of the cloud-metadata address.** The Deluge, qBittorrent and Transmission add boxes hand the URL to the client, which fetches it; their validators compared the host against a literal list, so `http://2852039166/`, `http://0xa9.0xfe.0xa9.0xfe/`, `http://[::ffff:a9fe:a9fe]/` or `http://169.254.169.254./` reached 169.254.169.254. They now also run `HealthService::urlBlockedReason()`, the check the Usenet add box already uses, which resolves the host. LAN addresses stay allowed (private trackers). The Usenet add-file endpoint accepts only a valid `.nzb` / `.nzb.gz` upload and strips the path from the file name.
+
+### Fixed
+- **Seerr avatars of Plex users show a placeholder instead of a broken image.** Seerr gives Plex users an absolute plex.tv avatar, and the requests, users and user pages put the Seerr address in front of it (`http://seerr:5055https://plex.tv/…`). Seerr-hosted avatars (`/avatarproxy/…`) still load; absolute ones, which the CSP `img-src` would block anyway, show the placeholder, and the request cards now show the requester's initial when there is no avatar. One rule in the new `seerr_avatar()` Twig function and an inline `seerrAvatar()` twin in the two pages that build avatars in JavaScript.
+- **Seerr and watchlist dates show the viewer's day.** Request, user-profile and watchlist dates were the first ten characters of an ISO timestamp, which is the UTC day: an evening request west of UTC read as the next day. Server-rendered dates use `|prismarr_date` (display timezone and date-format setting), client-rendered ones `window._prismarrFmtDate()`; the same applies to the series history overlays. A guard test refuses a timestamp sliced to ten characters in any template.
+
+### Changed
+- **`make check` runs the inline-JavaScript behaviour tests.** PHPUnit executes no JavaScript, so the page scripts' pollers had no test. `make test-js` slices the real functions out of the Twig templates and runs them under `node:test` in a throwaway `node:22-alpine` container (no npm dependencies): the *arr command-poll classifier on the films, missing-films and series pages, and the torrent refresh guard on the Deluge, qBittorrent and Transmission pages. A renamed helper or Twig syntax inside a sliced function fails the suite instead of skipping it.
+- **Migration upgrade test.** PHPUnit builds its schema from the entity mapping, so the migrations that `init.sh` runs on every boot were never executed by the suite. `MigrationUpgradeTest` runs them on a temporary SQLite file: a fresh install must match the mapping (columns, nullability, types, indexes, unique constraints, join columns), a reboot at the latest version runs nothing, and an upgrade from a v1.0 database keeps its user, watchlist and settings and turns the legacy Radarr/Sonarr settings into instances.
+
 ## [1.4.0] - 2026-12-19
 
 ### Added

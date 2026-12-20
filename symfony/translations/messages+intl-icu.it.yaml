@@ -4425,6 +4425,7 @@ usenet:
     add_no_url: "Inserisci un URL NZB."
     add_bad_url: "Questo URL non è consentito."
     add_no_file: "Scegli almeno un file NZB."
+    add_bad_file: "Si possono aggiungere solo file .nzb o .nzb.gz fino a 20 MB."
 
 prowlarr:
   nav:
