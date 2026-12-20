@@ -869,6 +869,9 @@ class DashboardController extends AbstractController implements ResetInterface
      */
     private function servicesHealth(): array
     {
+        // Cold cache: probe every service at once; the reads below are then memo hits.
+        $this->health->warmAll();
+
         $chips = [];
 
         foreach ([ServiceInstance::TYPE_RADARR, ServiceInstance::TYPE_SONARR] as $type) {

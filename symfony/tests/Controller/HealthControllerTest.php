@@ -86,6 +86,29 @@ class HealthControllerTest extends TestCase
         $this->assertSame(2, $payload['total']);
     }
 
+    public function testServicesHealthWarmsBeforeReadingStatuses(): void
+    {
+        // The cold sweep probes every service at once; it must run before the
+        // per-service isHealthy() reads, which are then memo hits.
+        $calls  = [];
+        $health = $this->createMock(HealthService::class);
+        $health->expects(self::once())->method('warmAll')->willReturnCallback(function () use (&$calls): void {
+            $calls[] = 'warmAll';
+        });
+        $health->method('isHealthy')->willReturnCallback(function (string $service) use (&$calls): ?bool {
+            $calls[] = 'isHealthy';
+            return null;
+        });
+
+        $instances = $this->createMock(ServiceInstanceProvider::class);
+        $instances->method('getEnabled')->willReturn([]);
+
+        $this->newController()->servicesHealth($health, $instances);
+
+        self::assertSame('warmAll', $calls[0] ?? null);
+        self::assertContains('isHealthy', $calls);
+    }
+
     public function testErrorResponseDoesNotLeakDetails(): void
     {
         // Security: the exception message must not appear in the JSON body.

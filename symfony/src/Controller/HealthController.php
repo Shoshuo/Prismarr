@@ -50,6 +50,9 @@ class HealthController extends AbstractController
         HealthService $health,
         ServiceInstanceProvider $instances,
     ): JsonResponse {
+        // Cold cache: probe every service at once; the reads below are then memo hits.
+        $health->warmAll();
+
         $services = [];
         $instancesMap = ['radarr' => [], 'sonarr' => []];
         $ok    = 0;
