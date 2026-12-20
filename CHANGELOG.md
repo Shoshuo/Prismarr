@@ -5,6 +5,11 @@ All notable changes to Prismarr are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **Screen readers announce the quick-look as a dialog.** The quick-look modal is opened by hand rather than through Bootstrap, so it never got the `role="dialog"` that Bootstrap's `Modal.show()` adds; the `aria-modal` it sets was ignored and assistive tech saw a plain block of content. The modal shell now carries the role, pinned by a render test.
+
 ## [1.4.0] - 2026-12-19
 
 ### Added
