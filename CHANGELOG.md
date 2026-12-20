@@ -5,6 +5,12 @@ All notable changes to Prismarr are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- **`make check` runs the inline-JavaScript behaviour tests.** PHPUnit executes no JavaScript, so the page scripts' pollers had no test. `make test-js` slices the real functions out of the Twig templates and runs them under `node:test` in a throwaway `node:22-alpine` container (no npm dependencies): the *arr command-poll classifier on the films, missing-films and series pages, and the torrent refresh guard on the Deluge, qBittorrent and Transmission pages. A renamed helper or Twig syntax inside a sliced function fails the suite instead of skipping it.
+- **Migration upgrade test.** PHPUnit builds its schema from the entity mapping, so the migrations that `init.sh` runs on every boot were never executed by the suite. `MigrationUpgradeTest` runs them on a temporary SQLite file: a fresh install must match the mapping (columns, nullability, types, indexes, unique constraints, join columns), a reboot at the latest version runs nothing, and an upgrade from a v1.0 database keeps its user, watchlist and settings and turns the legacy Radarr/Sonarr settings into instances.
+
 ## [1.4.0] - 2026-12-19
 
 ### Added
