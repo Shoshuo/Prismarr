@@ -207,6 +207,26 @@ class ServiceRouteGuardSubscriberTest extends TestCase
         $this->assertSame('/_route/app_configure_services', $response->getTargetUrl());
     }
 
+    /**
+     * The global quick-look (_quicklook.html.twig) fetches the watchlist index
+     * on every full page load. It is read from the local watchlist table, not
+     * TMDb, so a missing TMDb key must not turn it into a 503 (and a browser
+     * console error) on every page.
+     */
+    public function testWatchlistStatusIsLetThroughWithoutTmdbKey(): void
+    {
+        $event = $this->event('tmdb_watchlist_status', 'App\Controller\TmdbController::watchlistStatus', '/decouverte/watchlist/status');
+        ($this->subscriber())->onKernelRequest($event);
+        $this->assertFalse($event->hasResponse());
+    }
+
+    public function testOtherWatchlistRoutesStayGuardedWithoutTmdbKey(): void
+    {
+        $event = $this->event('tmdb_watchlist_toggle', 'App\Controller\TmdbController::watchlistToggle', '/decouverte/watchlist/toggle');
+        ($this->subscriber())->onKernelRequest($event);
+        $this->assertTrue($event->hasResponse());
+    }
+
     public function testQbittorrentPrefixMatches(): void
     {
         $event = $this->event('app_qbittorrent_add');

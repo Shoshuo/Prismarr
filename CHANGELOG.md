@@ -5,6 +5,11 @@ All notable changes to Prismarr are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **No more 503 and console error on every page without a TMDb key.** The global quick-look loads the watchlist index (`/decouverte/watchlist/status`) on every full page load, and the route guard treated it as a TMDb route because its name starts with `tmdb_`. With no TMDb key, every page therefore got a `503` for it, logged as a browser console error. The endpoint only reads the local watchlist table, so the guard now lets it through (`exclude_prefix`, as for the Bazarr API routes); the other watchlist routes stay guarded.
+
 ## [1.4.0] - 2026-12-19
 
 ### Added

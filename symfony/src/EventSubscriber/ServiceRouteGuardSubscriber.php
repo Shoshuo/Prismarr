@@ -59,7 +59,11 @@ class ServiceRouteGuardSubscriber implements EventSubscriberInterface
         'app_deluge'        => ['service' => 'Deluge',      'service_id' => 'deluge',      'keys' => ['deluge_url'],                            'index' => 'app_deluge_index'],
         'transmission_'     => ['service' => 'Transmission', 'service_id' => 'transmission', 'keys' => ['transmission_url'],                   'index' => 'app_transmission_index'],
         'app_transmission'  => ['service' => 'Transmission', 'service_id' => 'transmission', 'keys' => ['transmission_url'],                   'index' => 'app_transmission_index'],
-        'tmdb_'             => ['service' => 'TMDb',        'service_id' => 'tmdb',        'keys' => ['tmdb_api_key'],                         'index' => 'tmdb_index'],
+        // tmdb_watchlist_status reads the local watchlist table only, and the
+        // global quick-look fetches it on every full page load: guarding it
+        // answered a 503 (and a console error) on every page of an install
+        // without a TMDb key.
+        'tmdb_'             => ['service' => 'TMDb',        'service_id' => 'tmdb',        'keys' => ['tmdb_api_key'],                         'exclude_prefix' => 'tmdb_watchlist_status', 'index' => 'tmdb_index'],
         'app_tautulli_index' => ['service' => 'Tautulli',   'service_id' => 'tautulli',    'keys' => ['tautulli_url', 'tautulli_api_key'],      'index' => 'app_tautulli_index'],
         'app_bazarr_'       => ['service' => 'Bazarr',      'service_id' => 'bazarr',      'keys' => ['bazarr_url', 'bazarr_api_key'],          'exclude_prefix' => 'app_bazarr_api_', 'index' => 'app_bazarr_index'],
         'app_tracearr_index' => ['service' => 'Tracearr',   'service_id' => 'tracearr',    'keys' => ['tracearr_url', 'tracearr_api_key'],      'index' => 'app_tracearr_index'],
