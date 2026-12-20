@@ -5,6 +5,11 @@ All notable changes to Prismarr are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Security
+- **Third-party strings escaped in the remaining inline-JS pages.** The Seerr Requests and Users pages built their modals from raw strings: a Seerr, Jellyfin or Plex user could set a display name, username or e-mail that ran script in the admin's session, and avatar or backdrop paths went unencoded into CSS `url()`. The same applied to titles, episode names, studios and networks in the calendar's month, week, day and day-popup views; to TMDb text in the Discover detail modal (reviews, alternative titles, companies, networks, season names, crew rows, providers, video keys); and to Sonarr health warnings on the Series page. Discover and Explorer's `escHtml` and the four Prowlarr schema-form `esc()` helpers now also escape `"`, since their output lands in quoted attributes (a quote in a Prowlarr field value used to truncate it on Save). A shared `window.escCssUrl` encodes values placed in CSS `url()`. The CSP allows inline script, so it does not stop this: each sink is escaped at the source, and a guard test covers each one.
+
 ## [1.4.0] - 2026-12-19
 
 ### Added
