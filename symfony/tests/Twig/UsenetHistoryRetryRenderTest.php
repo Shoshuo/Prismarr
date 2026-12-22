@@ -49,4 +49,13 @@ class UsenetHistoryRetryRenderTest extends AbstractWebTestCase
 
         self::assertStringNotContainsString('data-usenet-retry', $html);
     }
+
+    public function testToastsSurviveTheReloadAfterARetry(): void
+    {
+        // The page reloads through Turbo right after its success toast; without
+        // data-turbo-permanent the new body replaces the container and the toast.
+        $base = (string) file_get_contents(\dirname(__DIR__, 2) . '/templates/base.html.twig');
+
+        self::assertMatchesRegularExpression('/<div id="prismarr-toasts"[^>]*\bdata-turbo-permanent\b/', $base);
+    }
 }
