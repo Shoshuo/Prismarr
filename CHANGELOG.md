@@ -5,6 +5,11 @@ All notable changes to Prismarr are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Retry failed Usenet downloads.** Failed rows in the SABnzbd and NZBGet history get a **Retry** button that sends the job back to the queue. Only the missing parts are downloaded again; an NZB link that failed to download is fetched again. If the downloader refuses, the button stays and an error message says so.
+
 ## [1.4.0] - 2026-12-19
 
 ### Added

@@ -4362,6 +4362,10 @@ usenet:
     page_of: "Pagina {current} / {total}"
     recent_title: "Cronologia recente"
     view_all: "Vedi tutto ({count})"
+    retry: "Riprova"
+    retry_title: "Scarica di nuovo le parti mancanti"
+    retry_ok: "Rimesso in coda."
+    retry_error: "Il downloader ha rifiutato il nuovo tentativo."
   empty: "La coda è vuota."
   toolbar:
     pause_all: "Metti tutto in pausa"
