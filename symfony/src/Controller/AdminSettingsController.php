@@ -1465,10 +1465,15 @@ class AdminSettingsController extends AbstractController
         }
 
         if ($applied > 0) {
+            // Same rule as the settings form: another Bazarr, other badges.
+            $bazarrChanged = array_key_exists('bazarr_url', $toApply) && $toApply['bazarr_url'] !== $this->config->get('bazarr_url');
             $this->settings->setMany($toApply);
             $this->config->invalidate();
             $this->health->invalidate();
             $this->appCache->clear();
+            if ($bazarrChanged) {
+                $this->bazarrIndex?->invalidate();
+            }
         }
 
         // v2 — restore the instances section. Existing instances with the
@@ -1546,6 +1551,12 @@ class AdminSettingsController extends AbstractController
                 if ($i !== null) {
                     $this->instances->setDefault($i);
                 }
+            }
+            if ($instancesApplied > 0) {
+                // Again, now that the instances changed: the clear above ran
+                // before them, and not at all for a file without settings.
+                $this->health->invalidate();
+                $this->appCache->clear();
             }
         }
 
