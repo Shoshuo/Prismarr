@@ -4,6 +4,7 @@ namespace App\Service;
 
 use App\Entity\ServiceInstance;
 use App\Repository\ServiceInstanceRepository;
+use App\Service\Media\MediaLibraryCache;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Contracts\Service\ResetInterface;
 
@@ -27,6 +28,7 @@ class ServiceInstanceProvider implements ResetInterface
 
     public function __construct(
         private readonly ServiceInstanceRepository $repository,
+        private readonly ?MediaLibraryCache $libraryCache = null,
     ) {}
 
     public function reset(): void
@@ -41,6 +43,20 @@ class ServiceInstanceProvider implements ResetInterface
     public function invalidate(): void
     {
         $this->byType = null;
+    }
+
+    /**
+     * Drop the cached library list of these slugs: they now belong to another
+     * server, or to none. The list is keyed by slug and survives the response
+     * cache clear of a settings save, so without this the page keeps showing
+     * the old server's titles while its buttons send their ids to the new one.
+     * Done here because every write to an instance goes through this class.
+     */
+    private function forgetLibrary(string $type, string ...$slugs): void
+    {
+        foreach (array_unique($slugs) as $slug) {
+            $this->libraryCache?->invalidate($type, $slug);
+        }
     }
 
     /**
@@ -169,6 +185,7 @@ class ServiceInstanceProvider implements ResetInterface
             if ($existing !== null) {
                 $this->repository->remove($existing);
                 $this->promoteFirstToDefault($type);
+                $this->forgetLibrary($type, $existing->getSlug());
             }
             $this->invalidate();
             return null;
@@ -178,6 +195,7 @@ class ServiceInstanceProvider implements ResetInterface
             $existing->setUrl($url);
             $existing->setApiKey($apiKey !== '' ? $apiKey : null);
             $this->repository->save($existing);
+            $this->forgetLibrary($type, $existing->getSlug());
             $this->invalidate();
             return $existing;
         }
@@ -286,6 +304,7 @@ class ServiceInstanceProvider implements ResetInterface
         $instance->setPosition($finalPosition);
         $instance->setDefaultQualityProfileId($defaultQualityProfileId);
         $this->repository->save($instance);
+        $this->forgetLibrary($type, $finalSlug);
         $this->invalidate();
         return $instance;
     }
@@ -319,6 +338,7 @@ class ServiceInstanceProvider implements ResetInterface
             throw new \InvalidArgumentException(sprintf('Invalid instance URL (%s).', $reason));
         }
 
+        $before = [$instance->getUrl(), $instance->getSlug(), $instance->getApiKey()];
         $instance->setName($name);
         $instance->setUrl($url);
 
@@ -359,6 +379,9 @@ class ServiceInstanceProvider implements ResetInterface
         }
 
         $this->repository->save($instance);
+        if ($before !== [$instance->getUrl(), $instance->getSlug(), $instance->getApiKey()]) {
+            $this->forgetLibrary($instance->getType(), $before[1], $instance->getSlug());
+        }
         $this->invalidate();
         return $instance;
     }
@@ -386,6 +409,7 @@ class ServiceInstanceProvider implements ResetInterface
         if ($wasDefault) {
             $this->promoteFirstToDefault($type);
         }
+        $this->forgetLibrary($type, $instance->getSlug());
         $this->invalidate();
     }
 

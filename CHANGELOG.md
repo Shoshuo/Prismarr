@@ -5,6 +5,11 @@ All notable changes to Prismarr are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **Pointing an instance at another server no longer shows the old server's library.** After changing the address, slug or API key of a Radarr or Sonarr instance, deleting it or importing a settings file, the Films and Series pages could list the previous server's titles for up to ten minutes, and their Delete and bulk buttons sent those ids to the new server, where they belong to other titles.
+
 ## [1.4.0] - 2026-12-19
 
 ### Added
