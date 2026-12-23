@@ -1806,7 +1806,9 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
   var currentMovie     = null;
   var currentId        = null;
   var currentMonitored = false;
-  var pollTimer        = null;
+  var searchTimer      = null;
+  var refreshTimer     = null;
+  var modalVisit       = 0; // goes up when the window closes: a search belongs to one visit
 
   modalEl.addEventListener('show.bs.modal', function (event) {
     var card = event.relatedTarget;
@@ -1839,7 +1841,14 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
   });
 
   modalEl.addEventListener('hidden.bs.modal', function () {
-    stopPoll();
+    modalVisit++;
+    clearInterval(searchTimer);
+    clearInterval(refreshTimer);
+    // A search or refresh that is still out no longer touches these.
+    var searchBtn = document.getElementById('btn-search');
+    searchBtn.disabled = false;
+    searchBtn.innerHTML = SEARCH_ICON;
+    document.getElementById('btn-refresh').disabled = false;
     currentMovie = null;
     currentId    = null;
   });
@@ -2330,10 +2339,6 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
     document.getElementById('search-feedback').style.display = 'none';
   }
 
-  function stopPoll() {
-    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
-  }
-
   function refreshMonitorBtn() {
     var icon = document.getElementById('monitor-icon');
     var btn = document.getElementById('btn-monitor');
@@ -2370,15 +2375,21 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
     document.getElementById('search-feedback').style.display = 'none';
     var btn = this;
     var movieTitle = currentMovie ? currentMovie.title : 'Film';
-    stopPoll();
+    // Everything below is for this film. The user may close the window and
+    // open another one before the last step, which grabs a release.
+    var movieId = currentId;
+    var visit = modalVisit;
+    var finished = false;
+    clearInterval(searchTimer);
 
     // Étape 1 : lancement
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> ' + FILM_I18N.search_launch;
     showSearchFeedback(tpl(FILM_I18N.search_start_tpl, {TITLE: esc(movieTitle)}), 'info', true);
 
-    ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + currentId + '/search')
+    ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + movieId + '/search')
     .then(function (data) {
+      if (visit !== modalVisit) return;
       if (!data.ok || !data.cmdId) {
         btn.disabled = false;
         btn.innerHTML = SEARCH_ICON;
@@ -2392,22 +2403,26 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
       btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> ' + FILM_I18N.search_indexers_short;
       var pollCount = 0;
 
-      pollTimer = cmdInterval(function () {
+      var timer = searchTimer = cmdInterval(function () {
         pollCount++;
         ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/command/' + data.cmdId)
         .then(function (cmd) {
+          // A slow answer can arrive after another one already ended the search.
+          if (finished || visit !== modalVisit) return;
           var st = cmdState(cmd);
 
           if (st === 'completed') {
-            stopPoll();
+            finished = true;
+            clearInterval(timer);
             btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> ' + FILM_I18N.search_verify;
             showSearchFeedback(FILM_I18N.search_results_check, 'info', true);
 
             // Step 3: check the queue and history for the result
             Promise.all([
-              ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + currentId + '/history'),
+              ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + movieId + '/history'),
               ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/queue')
             ]).then(function (results) {
+              if (visit !== modalVisit) return;
               var history = results[0] || [];
               var queue = results[1] || {};
               var queueRecords = (queue.records || queue || []);
@@ -2422,7 +2437,7 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
 
               // Look in the queue
               var inQueue = (Array.isArray(queueRecords) ? queueRecords : []).filter(function(q) {
-                return q.movieId === currentId;
+                return q.movieId === movieId;
               });
 
               btn.disabled = false;
@@ -2442,6 +2457,7 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
                 showSearchFeedback(FILM_I18N.search_no_auto_result, 'info', true);
                 var releaseTimer = 0;
                 var releaseCountdown = cmdInterval(function() {
+                  if (visit !== modalVisit) { clearInterval(releaseCountdown); return; }
                   releaseTimer++;
                   var msgs = [
                     FILM_I18N.search_idx_connect,
@@ -2453,17 +2469,19 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
                   showSearchFeedback(msgs[msgIdx] + tpl(FILM_I18N.search_progress_elapsed_tpl, {SEC: releaseTimer}), 'info', true);
                 }, 1000);
 
-                ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + currentId + '/releases')
+                ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + movieId + '/releases')
                 .then(function(releases) {
                   clearInterval(releaseCountdown);
+                  if (visit !== modalVisit) return;
                   var approved = (releases || []).filter(function(r) { return r.approved; });
                   var total = (releases || []).length;
 
                   if (approved.length > 0) {
                     showSearchFeedback(tpl(FILM_I18N.search_results_grab_best_tpl, {TOTAL: total, APPR: approved.length}), 'info', true);
                     var best = approved[0];
-                    ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + currentId + '/grab', { guid: best.guid, indexerId: best.indexerId })
+                    ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + movieId + '/grab', { guid: best.guid, indexerId: best.indexerId })
                     .then(function(gd) {
+                      if (visit !== modalVisit) return;
                       if (gd.ok) {
                         showSearchFeedback(tpl(FILM_I18N.search_grab_started_tpl, {INDEXER: best.indexer, TITLE: best.title.substring(0, 50)}), 'success', false);
                       } else {
@@ -2471,6 +2489,7 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
                       }
                       setTimeout(hideSearchFeedback, 10000);
                     }).catch(function() {
+                      if (visit !== modalVisit) return;
                       showSearchFeedback(FILM_I18N.search_grab_network_error, 'warning', false);
                       setTimeout(hideSearchFeedback, 8000);
                     });
@@ -2483,11 +2502,13 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
                   }
                 }).catch(function() {
                   clearInterval(releaseCountdown);
+                  if (visit !== modalVisit) return;
                   showSearchFeedback(FILM_I18N.search_indexer_timeout, 'warning', false);
                   setTimeout(hideSearchFeedback, 8000);
                 });
               }
             }).catch(function() {
+              if (visit !== modalVisit) return;
               btn.disabled = false;
               btn.innerHTML = SEARCH_ICON;
               showSearchFeedback(FILM_I18N.search_completed, 'success', false);
@@ -2495,7 +2516,8 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
             });
 
           } else if (st === 'failed' || st === 'stalled') {
-            stopPoll();
+            finished = true;
+            clearInterval(timer);
             btn.disabled = false;
             btn.innerHTML = SEARCH_ICON;
             var errMsg = cmd.message || FILM_I18N.unknown_error;
@@ -2514,6 +2536,7 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
       }, 3000);
     })
     .catch(function () {
+      if (visit !== modalVisit) return;
       btn.disabled = false;
       btn.innerHTML = SEARCH_ICON;
       showSearchFeedback(FILM_I18N.search_network_error, 'danger', false);
@@ -2665,38 +2688,43 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
   document.getElementById('btn-refresh').addEventListener('click', function () {
     if (!currentId) return;
     var btn = this;
+    var movieId = currentId;
+    var visit = modalVisit;
+    clearInterval(refreshTimer);
     btn.disabled = true;
     showSearchFeedback(FILM_I18N.refresh_in_progress, 'info', true);
 
-    ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + currentId + '/refresh')
+    ajaxPost(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + movieId + '/refresh')
     .then(function (data) {
+      if (visit !== modalVisit) return;
       if (!data.ok || !data.cmdId) {
         btn.disabled = false;
         showSearchFeedback(FILM_I18N.refresh_launch_error, 'danger', false);
         return;
       }
-      pollTimer = cmdInterval(function () {
+      var timer = refreshTimer = cmdInterval(function () {
         ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/command/' + data.cmdId)
         .then(function (cmd) {
+          if (visit !== modalVisit) return;
           var st = cmdState(cmd);
           if (st === 'completed') {
-            stopPoll();
+            clearInterval(timer);
             btn.disabled = false;
             showSearchFeedback(FILM_I18N.refresh_done, 'success', false);
             setTimeout(hideSearchFeedback, 4000);
             // Refresh infos du film
-            ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + currentId + '/info').then(function(movie) {
-              if (!movie || !movie.id) return;
+            ajaxGet(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_RADARR_SLUG) + '/films/' + movieId + '/info').then(function(movie) {
+              if (!movie || !movie.id || visit !== modalVisit) return;
               currentMovie = movie;
-              var card = grid.querySelector('[data-id="' + currentId + '"]');
+              var card = grid.querySelector('[data-id="' + movieId + '"]');
               if (card) { try { card.dataset.movie = JSON.stringify(movie); card.dataset.hasFile = movie.hasFile ? '1' : '0'; } catch(e) {} }
               populateRightCol(currentMovie);
               showFileActions(currentMovie);
               fileManagerLoaded = false;
-              loadRenameProposals(currentId);
+              loadRenameProposals(movieId);
             });
           } else if (st === 'failed' || st === 'stalled') {
-            stopPoll();
+            clearInterval(timer);
             btn.disabled = false;
             showSearchFeedback(st === 'stalled' ? FILM_I18N.w_cmd_stalled : FILM_I18N.refresh_failed, st === 'stalled' ? 'warning' : 'danger', false);
           }
@@ -2704,6 +2732,7 @@ body.density-compact #modal-film .film-action-btn { font-size: .78rem; padding: 
       }, 2000);
     })
     .catch(function () {
+      if (visit !== modalVisit) return;
       btn.disabled = false;
       showSearchFeedback(FILM_I18N.network_error, 'danger', false);
     });

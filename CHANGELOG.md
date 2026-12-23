@@ -5,6 +5,11 @@ All notable changes to Prismarr are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **Films "Search" only ever grabs the film it was started for.** When the window was closed during a search and another film opened, the last step looked up and downloaded a release of the film now on screen. Starting "Refresh & scan" during a search had the same effect, and repeated the grab every three seconds.
+
 ## [1.4.0] - 2026-12-19
 
 ### Added
