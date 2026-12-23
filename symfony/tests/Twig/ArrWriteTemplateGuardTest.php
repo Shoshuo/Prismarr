@@ -28,6 +28,28 @@ class ArrWriteTemplateGuardTest extends TestCase
         $this->assertMatchesRegularExpression('/path:\s*tr\.dataset\.path/', $s, 'the POST /series/add body must carry the scanned folder as `path` (Radarr twin does)');
     }
 
+    /**
+     * The Films search ends by grabbing a release, up to minutes after the
+     * click. It must use the film it was started for, not the one now open.
+     */
+    public function testFilmSearchKeepsTheFilmItWasStartedFor(): void
+    {
+        $s     = self::src('media/films.html.twig');
+        $start = strpos($s, "getElementById('btn-search').addEventListener");
+        $end   = strpos($s, "getElementById('btn-interactive').addEventListener");
+        $this->assertNotFalse($start);
+        $this->assertNotFalse($end);
+        $search = substr($s, $start, $end - $start);
+
+        $this->assertSame(2, substr_count($search, 'currentId'), 'read once, for the check and the copy at the click');
+        $this->assertStringContainsString("'/films/' + movieId + '/grab'", $search);
+        $this->assertSame(1, preg_match('/function\(releases\) \{\s*clearInterval\(releaseCountdown\);\s*if \(visit !== modalVisit\) return;/', $search), 'no grab once the window is closed');
+        $this->assertMatchesRegularExpression('/hidden\.bs\.modal\', function \(\) \{\s*modalVisit\+\+;/', $s);
+        // One timer each: "Refresh & scan" used to orphan the search's.
+        $this->assertStringContainsString('var timer = searchTimer = cmdInterval(', $s);
+        $this->assertStringContainsString('var timer = refreshTimer = cmdInterval(', $s);
+    }
+
     // H4 — no literal language table; the file managers read /languages
     public function testFileManagersDoNotShipTheWrongLiteralLanguageTable(): void
     {
