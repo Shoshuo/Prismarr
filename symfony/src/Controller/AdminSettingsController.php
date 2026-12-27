@@ -73,6 +73,7 @@ class AdminSettingsController extends AbstractController
             ['key' => 'qbittorrent_url',      'type' => 'text',     'label' => 'admin.field.url',             'placeholder' => 'http://host.docker.internal:8080'],
             ['key' => 'qbittorrent_user',     'type' => 'text',     'label' => 'admin.field.username',  'clearable' => true],
             ['key' => 'qbittorrent_password', 'type' => 'password', 'label' => 'admin.field.password',  'clearable' => true],
+            ['key' => 'qbittorrent_basic_auth', 'type' => 'checkbox', 'label' => 'admin.field.qbittorrent_basic_auth'],
         ],
         'deluge' => [
             ['key' => 'deluge_url',      'type' => 'text',     'label' => 'admin.field.url',      'placeholder' => 'http://host.docker.internal:8112'],
@@ -584,7 +585,7 @@ class AdminSettingsController extends AbstractController
         $allowed = match ($service) {
             'radarr', 'sonarr', 'prowlarr', 'jellyseerr' => [$service . '_url', $service . '_api_key'],
             'tmdb'                                       => ['tmdb_api_key'],
-            'qbittorrent'                                => ['qbittorrent_url', 'qbittorrent_user', 'qbittorrent_password'],
+            'qbittorrent'                                => ['qbittorrent_url', 'qbittorrent_user', 'qbittorrent_password', 'qbittorrent_basic_auth'],
             'deluge'                                     => ['deluge_url', 'deluge_password'],
             'transmission'                               => ['transmission_url', 'transmission_user', 'transmission_password'],
             'sabnzbd'                                    => ['sabnzbd_url', 'sabnzbd_api_key'],

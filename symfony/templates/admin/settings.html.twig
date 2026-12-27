@@ -1371,7 +1371,7 @@
         prowlarr:    ['prowlarr_url', 'prowlarr_api_key'],
         jellyseerr:  ['jellyseerr_url', 'jellyseerr_api_key'],
         tmdb:        ['tmdb_api_key'],
-        qbittorrent: ['qbittorrent_url', 'qbittorrent_user', 'qbittorrent_password'],
+        qbittorrent: ['qbittorrent_url', 'qbittorrent_user', 'qbittorrent_password', 'qbittorrent_basic_auth'],
         deluge:      ['deluge_url', 'deluge_password'],
         transmission: ['transmission_url', 'transmission_user', 'transmission_password'],
         sabnzbd:     ['sabnzbd_url', 'sabnzbd_api_key'],
@@ -1411,7 +1411,7 @@
           (TEST_FIELDS[service] || []).forEach(function (key) {
             var input = document.getElementById(key);
             if (input && input.value !== '') {
-              formData.append(key, input.value);
+              formData.append(key, input.type === 'checkbox' && !input.checked ? '0' : input.value);
             }
           });
 

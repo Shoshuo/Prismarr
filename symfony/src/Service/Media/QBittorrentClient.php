@@ -757,8 +757,11 @@ class QBittorrentClient implements ResetInterface
         }
 
         $url = rtrim($this->baseUrl, '/') . '/api/v2/auth/login';
-        $ch  = curl_init($url);
-        curl_setopt_array($ch, [
+        // Some endpoints require HTTP Basic on login. Keep using the session cookie afterwards.
+        $auth = $this->config->get('qbittorrent_basic_auth') === '1'
+            ? [CURLOPT_HTTPAUTH => CURLAUTH_BASIC, CURLOPT_USERPWD => $this->user . ':' . $this->password]
+            : [];
+        [$response, $code, $err] = $this->exec(curl_init($url), $auth + [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_PROTOCOLS       => CURLPROTO_HTTP | CURLPROTO_HTTPS, // SSRF guard
             CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS, // (block file:// gopher:// ...)
@@ -775,20 +778,14 @@ class QBittorrentClient implements ResetInterface
             CURLOPT_HEADER         => true,
         ]);
 
-        $response = curl_exec($ch);
-        $code     = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $err      = curl_error($ch);
         if ($response === false) {
             $this->logger->warning('QBittorrentClient login error', ['error' => $err]);
-            curl_close($ch);
             // Network failure → arm circuit breaker (in-process + cross-request)
             // so subsequent get/postAction calls bail out fast.
             $this->serviceUnavailable = true;
             $this->health->markDown(self::SERVICE_KEY);
             return null;
         }
-        curl_close($ch);
-
         // Empty/zero HTTP code also means we never reached the host.
         if ((int) $code === 0) {
             $this->serviceUnavailable = true;

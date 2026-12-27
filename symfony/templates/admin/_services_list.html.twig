@@ -91,7 +91,11 @@
                 {% for field in groups[id] %}
                   <div class="field-row" data-field-key="{{ field.key }}">
                     <label for="{{ field.key }}">{{ field.label|trans }}</label>
-                    {% if field.type == 'password' %}
+                    {% if field.type == 'checkbox' %}
+                      <input type="hidden" name="{{ field.key }}" value="0">
+                      <input type="checkbox" id="{{ field.key }}" name="{{ field.key }}" value="1" class="form-check-input"
+                             {% if (values[field.key] ?? '0') == '1' %}checked{% endif %}>
+                    {% elseif field.type == 'password' %}
                       <div class="secret-wrapper">
                         <input type="password" id="{{ field.key }}" name="{{ field.key }}" class="form-control"
                                value="{{ values[field.key] ?? '' }}" autocomplete="off" spellcheck="false"

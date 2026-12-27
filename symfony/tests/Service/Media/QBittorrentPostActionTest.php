@@ -24,11 +24,11 @@ class QBittorrentPostActionTest extends TestCase
     private array $calls = [];
 
     /** @param list<array{0: string|false, 1: int, 2: string, 3: bool}> $responses */
-    private function client(array $responses): QBittorrentClient
+    private function client(array $responses, array $settings = []): QBittorrentClient
     {
         $config = $this->createMock(ConfigService::class);
         $config->method('require')->willReturn('http://qbit.test:8080');
-        $config->method('get')->willReturn(null); // no user / password → proxy mode
+        $config->method('get')->willReturnCallback(static fn (string $key) => $settings[$key] ?? null);
 
         $client = $this->getMockBuilder(QBittorrentClient::class)
             ->setConstructorArgs([$config, new NullLogger(), new ServiceHealthCache(new ArrayAdapter())])
@@ -44,6 +44,20 @@ class QBittorrentPostActionTest extends TestCase
             return $next;
         });
         return $client;
+    }
+
+    public function testBasicAuthIsOnlySentOnLogin(): void
+    {
+        $client = $this->client([
+            ["HTTP/1.1 200 OK\r\nSet-Cookie: QBT_SID_8080=test; HttpOnly\r\n\r\nOk.", 200, '', false],
+            ['Ok.', 200, '', false],
+        ], ['qbittorrent_user' => 'test', 'qbittorrent_password' => 'example', 'qbittorrent_basic_auth' => '1']);
+
+        self::assertTrue($client->pauseTorrents(['abc']));
+        self::assertSame(CURLAUTH_BASIC, $this->calls[0][CURLOPT_HTTPAUTH]);
+        self::assertSame('test:example', $this->calls[0][CURLOPT_USERPWD]);
+        self::assertArrayNotHasKey(CURLOPT_USERPWD, $this->calls[1]);
+        self::assertSame(['Cookie: QBT_SID_8080=test'], $this->calls[1][CURLOPT_HTTPHEADER]);
     }
 
     public function testAFailsBodyWithStatus200IsAFailure(): void

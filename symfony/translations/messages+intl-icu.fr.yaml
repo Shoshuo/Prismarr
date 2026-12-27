@@ -891,6 +891,7 @@ admin:
         ja_JP: 日本語 (ja-JP)
   field:
     url: URL
+    qbittorrent_basic_auth: Envoyer l’authentification HTTP Basic à la connexion
     api_key: Clé API
     username: Utilisateur
     password: Mot de passe
