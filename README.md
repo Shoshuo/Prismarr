@@ -220,6 +220,11 @@ Everything is configured from the UI:
 - **First boot**: the setup wizard at `/setup` (language + admin account)
 - **Later**: the Settings page at `/admin/settings` (admin only)
 
+If your qBittorrent endpoint requires HTTP Basic authentication, enable
+**Send HTTP Basic auth on login** in its settings. Prismarr uses the same
+credentials for login and connection tests, then uses the session cookie
+for API calls. Use HTTPS on untrusted networks.
+
 External service credentials (TMDb / Radarr / Sonarr / Prowlarr / Seerr
 API keys, qBittorrent password, service URLs), display preferences and
 language are stored in the SQLite database (`setting` table). They never

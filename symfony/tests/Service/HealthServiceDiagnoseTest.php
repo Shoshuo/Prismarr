@@ -254,9 +254,27 @@ class HealthServiceDiagnoseTest extends TestCase
             self::assertNotNull($probe);
             self::assertSame('http://qui:7476/proxy/abc/api/v2/app/version', $probe['url']);
             foreach ($probe['headers'] ?? [] as $header) {
+                self::assertStringStartsNotWith('authorization:', strtolower($header));
                 self::assertStringStartsNotWith('referer:', strtolower($header));
             }
         }
+    }
+
+    public function testQbittorrentBasicAuthIsOptIn(): void
+    {
+        $settings = ['qbittorrent_url' => 'https://qbit.test', 'qbittorrent_user' => 'test', 'qbittorrent_password' => 'example'];
+        $default = $this->probeFor('qbittorrent', $settings);
+        self::assertSame('https://qbit.test/api/v2/auth/login', $default['url']);
+        self::assertSame('POST', $default['method']);
+
+        $settings['qbittorrent_basic_auth'] = '1';
+        $probe = $this->probeFor('qbittorrent', $settings);
+        self::assertSame('https://qbit.test/api/v2/app/version', $probe['url']);
+        self::assertSame(['Authorization: Basic ' . base64_encode('test:example')], $probe['headers']);
+        self::assertArrayNotHasKey('body', $probe);
+
+        $settings['qbittorrent_password'] = '';
+        self::assertArrayNotHasKey('headers', $this->probeFor('qbittorrent', $settings));
     }
 
     /**

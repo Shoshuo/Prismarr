@@ -700,6 +700,13 @@ class HealthService implements ResetInterface
                     ];
                 }
 
+                if ($get('qbittorrent_basic_auth') === '1') {
+                    return [
+                        'url' => rtrim($url, '/') . '/api/v2/app/version',
+                        'headers' => ['Authorization: Basic ' . base64_encode($user . ':' . $pass)],
+                    ];
+                }
+
                 return [
                     'url'     => rtrim($url, '/') . '/api/v2/auth/login',
                     'headers' => [
