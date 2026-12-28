@@ -1531,7 +1531,7 @@
                     <span class="form-check-label small">{{ 'quickadd.field.season_folder'|trans }}</span>
                   </label>
                   <label class="form-check mb-0">
-                    <input type="checkbox" class="form-check-input" id="qa-serie-search-missing">
+                    <input type="checkbox" class="form-check-input" id="qa-serie-search-missing" data-series-search-user="{{ app.user.id ?? '' }}">
                     <span class="form-check-label small">{{ 'quickadd.field.search_missing'|trans }}</span>
                   </label>
                 </div>
