@@ -749,6 +749,23 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
 
 {# ── Series detail modal ── #}
 <div class="modal modal-blur fade" id="modal-serie" tabindex="-1" aria-hidden="true">
+  <dialog id="serie-delete-dialog" class="rounded border-0 shadow bg-body text-body p-4" aria-labelledby="serie-delete-title" style="visibility:visible;pointer-events:auto">
+    <form method="dialog">
+      <h3 id="serie-delete-title" class="mb-3"></h3>
+      <label class="form-check mb-2">
+        <input type="checkbox" class="form-check-input" name="deleteFiles">
+        <span class="form-check-label">{{ 'media.series.bulk.delete_files'|trans }}</span>
+      </label>
+      <label class="form-check mb-3">
+        <input type="checkbox" class="form-check-input" name="addImportExclusion">
+        <span class="form-check-label">{{ 'media.series.bulk.delete_exclude'|trans }}</span>
+      </label>
+      <div class="d-flex justify-content-end gap-2">
+        <button class="btn btn-secondary" value="cancel" autofocus>{{ 'media.series.bulk.cancel'|trans }}</button>
+        <button class="btn btn-danger" value="delete">{{ 'media.series.bulk.delete_confirm'|trans }}</button>
+      </div>
+    </form>
+  </dialog>
   <div class="modal-dialog modal-fullscreen-lg-down modal-xl{% if display_pref('ui_density') == 'compact' %} modal-dialog-scrollable{% endif %}" role="document" style="margin-top:1rem;">
     <div class="modal-content" style="background:var(--tblr-bg-surface);position:relative;">
 
@@ -1278,7 +1295,6 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
     d_path_updated: {{ 'media.series.detail.path_updated'|trans|json_encode|raw }},
     d_confirm_delete_series_tpl: {{ 'media.series.detail.confirm_delete_series_tpl'|trans({title: '__TITLE__'})|json_encode|raw }},
     d_confirm_delete_series_default: {{ 'media.series.detail.confirm_delete_series_default'|trans|json_encode|raw }},
-    d_confirm_delete_files: {{ 'media.series.detail.confirm_delete_files'|trans|json_encode|raw }},
     d_series_updated: {{ 'media.series.detail.series_updated'|trans|json_encode|raw }},
     d_save_error_tpl: {{ 'media.series.detail.save_error_tpl'|trans({error: '__ERR__'})|json_encode|raw }},
     d_search_episode: {{ 'media.series.detail.search_episode'|trans|json_encode|raw }},
@@ -3614,15 +3630,7 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
 
       // Delete
       document.getElementById('edit-delete').addEventListener('click', function() {
-        var title = s.title || SERIES_I18N.d_confirm_delete_series_default;
-        if (!confirm(tpl(SERIES_I18N.d_confirm_delete_series_tpl, { TITLE: title }))) return;
-        var deleteFiles = confirm(SERIES_I18N.d_confirm_delete_files);
-        postAction(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + currentId + '/delete', { deleteFiles: deleteFiles }, function() {
-          closeFileOverlay();
-          var card = grid.querySelector('[data-id="' + currentId + '"]');
-          if (card) card.remove();
-          applyFilters();
-        });
+        openSeriesDelete(s.title);
       });
 
       // Save
@@ -3839,26 +3847,31 @@ body.density-compact #modal-serie .modal-body .card-header { padding-top: .4rem 
     });
   });
 
-  document.getElementById('btn-serie-delete').addEventListener('click', function () {
+  var deleteDialog = document.getElementById('serie-delete-dialog');
+  var deleteForm = deleteDialog.querySelector('form');
+  function openSeriesDelete(title) {
     if (!currentId) return;
-    var title = document.getElementById('modal-serie-title').textContent;
-    if (!confirm(tpl(SERIES_I18N.d_confirm_delete_series_tpl, { TITLE: title }))) return;
-    var deleteFiles = confirm(SERIES_I18N.d_confirm_delete_files);
-    var btn = this;
-    btn.disabled = true;
-    postAction(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + currentId + '/delete', { deleteFiles: deleteFiles }, function () {
-      // Supprimer la card de la grille
-      var card = grid.querySelector('[data-id="' + currentId + '"]');
-      if (card) card.remove();
-      // Supprimer la ligne du tableau
-      var row = document.querySelector('.series-table-row[data-id="' + currentId + '"]');
-      if (row) row.remove();
-      // Reconstruire les étagères
-      shelfBuilt = false;
-      applyFilters();
-      // Fermer la modal
-      safeReload();
+    deleteForm.reset();
+    document.getElementById('serie-delete-title').textContent = tpl(SERIES_I18N.d_confirm_delete_series_tpl, {
+      TITLE: title || SERIES_I18N.d_confirm_delete_series_default
     });
+    deleteDialog.showModal();
+  }
+
+  document.getElementById('btn-serie-delete').addEventListener('click', function () {
+    openSeriesDelete(document.getElementById('modal-serie-title').textContent);
+  });
+  deleteDialog.addEventListener('keydown', function (event) {
+    // Escape should only dismiss the confirmation, not the series behind it.
+    if (event.key === 'Escape') event.stopPropagation();
+  });
+  deleteForm.addEventListener('submit', function (event) {
+    if (event.submitter?.value !== 'delete') return;
+    if (fileOverlayOpen) closeFileOverlay();
+    postAction(BASE + '/medias/' + (INSTANCE_SLUG || DEFAULT_SONARR_SLUG) + '/series/' + currentId + '/delete', {
+      deleteFiles: deleteForm.elements.deleteFiles.checked,
+      addImportExclusion: deleteForm.elements.addImportExclusion.checked
+    }, safeReload);
   });
 
   // ── Helpers ──────────────────────────────────────────────────────────────

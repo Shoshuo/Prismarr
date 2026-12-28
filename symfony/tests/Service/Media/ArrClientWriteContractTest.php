@@ -83,6 +83,17 @@ class ArrClientWriteContractTest extends TestCase
         return $client;
     }
 
+    public function testSingleSeriesExclusionIsIndependentOfFileDeletion(): void
+    {
+        $client = $this->sonarr([['', 200, '', false], ['', 200, '', false]]);
+
+        $this->assertTrue($client->deleteSeries(9, false, true));
+        $this->assertStringEndsWith('/api/v3/series/9?deleteFiles=false&addImportListExclusion=true', $this->calls[0][CURLOPT_URL]);
+
+        $this->assertTrue($client->deleteSeries(9, true));
+        $this->assertStringEndsWith('/api/v3/series/9?deleteFiles=true&addImportListExclusion=false', $this->calls[1][CURLOPT_URL]);
+    }
+
     // ── AC-7: breaker exemption for connected-then-timed-out writes ─────────
 
     /**

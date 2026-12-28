@@ -2149,8 +2149,10 @@ class MediaController extends AbstractController
     #[Route('/series/{id}/delete', name: 'series_delete', methods: ['POST'], requirements: ['id' => '\d+'])]
     public function serieDelete(int $id, Request $request): JsonResponse
     {
-        $deleteFiles = (bool) ($request->toArray()['deleteFiles'] ?? false);
-        $ok = $this->sonarr->deleteSeries($id, $deleteFiles);
+        $data = $request->toArray();
+        $deleteFiles = (bool) ($data['deleteFiles'] ?? false);
+        $addExclusion = (bool) ($data['addImportExclusion'] ?? false);
+        $ok = $this->sonarr->deleteSeries($id, $deleteFiles, $addExclusion);
         if ($ok) {
             $this->invalidateSonarrLibrary();
         }
