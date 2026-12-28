@@ -148,6 +148,31 @@ class QBittorrentVpnRenderTest extends WebTestCase
         $this->assertNotNull($crawler->filter('#qbt-vpn-error')->attr('hidden'));
         $this->assertNull($crawler->filter('#qbt-vpn-loc')->attr('hidden'));
         $this->assertNull($crawler->filter('#qbt-vpn-dot')->attr('title'));
+        $this->assertSelectorTextSame('#qbt-vpn-state', 'Connected');
+        $this->assertSelectorExists('#qbt-vpn-address:not([open]):not([hidden])');
+        $this->assertSelectorTextSame('#qbt-vpn-address summary .ip-mask[aria-hidden="true"]', '000.000.00.000');
+        $this->assertSelectorExists('#qbt-vpn-ports:not([hidden])');
         $this->assertSelectorTextSame('#qbt-vpn-ip', '203.0.113.7');
+    }
+
+    public function testStoppedTunnelWithAnIpAndNoForwarding(): void
+    {
+        $this->boot(['status' => 'stopped', 'forwarded_port' => null] + self::UP);
+        $this->client->request('GET', '/qbittorrent');
+
+        $this->assertSelectorTextSame('#qbt-vpn-state', 'Disconnected');
+        $this->assertSelectorExists('#qbt-vpn-ports[hidden]');
+    }
+
+    public function testPollWithOnlyAnIpKeepsPortDiagnostics(): void
+    {
+        $this->boot(['status' => null, 'forwarded_port' => null, 'port_error' => 'auth'] + self::UP);
+        $this->client->request('GET', '/qbittorrent/api/vpn');
+
+        $this->assertResponseIsSuccessful();
+        $data = json_decode($this->client->getResponse()->getContent(), true);
+        $this->assertSame('unknown', $data['state']);
+        $this->assertTrue($data['show_ports']);
+        $this->assertSame('auth', $data['port_error']);
     }
 }

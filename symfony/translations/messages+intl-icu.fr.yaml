@@ -5826,6 +5826,10 @@ flash:
     invalid: Jeton CSRF invalide.
 # Why the Gluetun VPN card's dot is red (qBittorrent, Deluge and Usenet pages). __CODE__ = HTTP status.
 vpn_card:
+  state_connected: Connecté
+  state_disconnected: Déconnecté
+  state_unknown: Non vérifié
+  public_ip: IP publique
   label: VPN
   connected: 'Connecté à Gluetun'
   error_auth: 'Connexion refusée'
