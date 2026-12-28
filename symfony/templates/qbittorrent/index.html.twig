@@ -413,12 +413,14 @@ body[data-bs-theme="dark"] .qbt-torrent-list[data-view="table"] .qbt-cell-progre
         <div class="card card-sm qbt-stat-card qbt-vpn-card"><div class="card-body">
             <div class="d-flex align-items-start justify-content-between">
                 <div style="min-width:0;flex:1;">
-                    <div class="stat-lbl d-flex align-items-center gap-1">
-                        <span class="qbt-vpn-dot {{ vpn_state }}" id="qbt-vpn-dot"{% if vpn_err %} title="{{ gr.hint(vpn) }}"{% endif %}></span>
-                        <span>{{ 'qbittorrent.vpn.label'|trans }}</span>
+                    <div class="stat-lbl d-flex align-items-baseline gap-1">
+                        <span class="d-flex align-items-center gap-1">
+                            <span class="qbt-vpn-dot {{ vpn_state }}" id="qbt-vpn-dot"{% if vpn_err %} title="{{ gr.hint(vpn) }}"{% endif %}></span>
+                            <span>{{ 'qbittorrent.vpn.label'|trans }}</span>
+                        </span>
                         <span class="qbt-vpn-provider" id="qbt-vpn-provider" style="font-size:.6rem;color:var(--tblr-text-secondary);text-transform:none;letter-spacing:0;font-weight:500;">{{ vpn.organization ?? '—' }}</span>
                     </div>
-                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <div class="d-flex align-items-baseline gap-2 flex-wrap">
                         <span class="stat-val" style="font-size:1.05rem" id="qbt-vpn-state">{{ ('vpn_card.state_' ~ vpn_state)|trans }}</span>
                         <details id="qbt-vpn-address"{% if not (vpn.public_ip ?? null) %} hidden{% endif %}>
                             <summary title="{{ 'vpn_card.public_ip'|trans }}">
