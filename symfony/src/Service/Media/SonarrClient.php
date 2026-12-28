@@ -274,10 +274,11 @@ class SonarrClient implements ResetInterface
         return $result ? $this->normalizeSeries($result) : null;
     }
 
-    public function deleteSeries(int $id, bool $deleteFiles = false): bool
+    public function deleteSeries(int $id, bool $deleteFiles = false, bool $addImportExclusion = false): bool
     {
         return $this->delete("/api/v3/series/{$id}", [
-            'deleteFiles' => $deleteFiles ? 'true' : 'false',
+            'deleteFiles'            => $deleteFiles ? 'true' : 'false',
+            'addImportListExclusion' => $addImportExclusion ? 'true' : 'false',
         ]);
     }
 
