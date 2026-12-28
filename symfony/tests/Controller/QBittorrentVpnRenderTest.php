@@ -150,6 +150,7 @@ class QBittorrentVpnRenderTest extends WebTestCase
         $this->assertNull($crawler->filter('#qbt-vpn-dot')->attr('title'));
         $this->assertSelectorTextSame('#qbt-vpn-state', 'Connected');
         $this->assertSelectorExists('#qbt-vpn-address:not([open]):not([hidden])');
+        $this->assertSelectorTextSame('#qbt-vpn-address summary .ip-mask[aria-hidden="true"]', '000.000.00.000');
         $this->assertSelectorExists('#qbt-vpn-ports:not([hidden])');
         $this->assertSelectorTextSame('#qbt-vpn-ip', '203.0.113.7');
     }

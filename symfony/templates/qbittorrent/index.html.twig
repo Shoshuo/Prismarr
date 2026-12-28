@@ -27,6 +27,17 @@
 .qbt-vpn-dot { width:8px; height:8px; border-radius:50%; display:inline-block; background:#6b7280; }
 .qbt-vpn-dot.connected { background:#14b8a6; box-shadow:0 0 6px #14b8a6; animation:pulse-vpn 2.5s infinite; }
 .qbt-vpn-dot.disconnected { background:#ef4444; box-shadow:0 0 6px #ef4444; }
+#qbt-vpn-address { min-width:0; }
+#qbt-vpn-address summary {
+    display:flex; align-items:center; gap:6px; padding:4px 2px; cursor:pointer;
+    color:var(--tblr-text-secondary); font:13px/18px 'SF Mono',Consolas,monospace;
+}
+#qbt-vpn-address summary::-webkit-details-marker { display:none; }
+#qbt-vpn-address summary:hover, #qbt-vpn-address[open] summary { color:var(--tblr-teal); }
+#qbt-vpn-address svg { flex-shrink:0; }
+#qbt-vpn-address .ip-mask { filter:blur(3px); user-select:none; }
+#qbt-vpn-address .ip-mask, #qbt-vpn-ip { min-width:min(15ch, 100% - 20px); overflow-wrap:anywhere; }
+#qbt-vpn-address[open] .ip-mask, #qbt-vpn-address:not([open]) :is(#qbt-vpn-ip, .eye-slash) { display:none; }
 @keyframes pulse-vpn { 0%,100%{opacity:1;} 50%{opacity:.5;} }
 .qbt-port-badge { display:inline-block; font-size:.58rem; font-weight:700; padding:1px 6px; border-radius:3px; letter-spacing:.3px; text-transform:uppercase; line-height:1.5; }
 .qbt-port-badge.match { background:rgba(34,197,94,.15); color:#16a34a; }
@@ -410,8 +421,15 @@ body[data-bs-theme="dark"] .qbt-torrent-list[data-view="table"] .qbt-cell-progre
                     <div class="d-flex align-items-center gap-2 flex-wrap">
                         <span class="stat-val" style="font-size:1.05rem" id="qbt-vpn-state">{{ ('vpn_card.state_' ~ vpn_state)|trans }}</span>
                         <details id="qbt-vpn-address"{% if not (vpn.public_ip ?? null) %} hidden{% endif %}>
-                            <summary class="small">{{ 'vpn_card.public_ip'|trans }}</summary>
-                            <code id="qbt-vpn-ip">{{ vpn.public_ip ?? '—' }}</code>
+                            <summary title="{{ 'vpn_card.public_ip'|trans }}">
+                                <span class="visually-hidden">{{ 'vpn_card.public_ip'|trans }}</span>
+                                <span class="ip-mask" aria-hidden="true">000.000.00.000</span>
+                                <span id="qbt-vpn-ip">{{ vpn.public_ip ?? '—' }}</span>
+                                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                                    <path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/>
+                                    <path class="eye-slash" d="M3 3L21 21"/>
+                                </svg>
+                            </summary>
                         </details>
                     </div>
                     <div id="qbt-vpn-loc" style="font-size:.66rem;margin-top:4px;color:var(--tblr-text-secondary);"{% if vpn_err or not (vpn.country ?? null) %} hidden{% endif %}>
@@ -1366,7 +1384,7 @@ body[data-bs-theme="dark"] .qbt-torrent-list[data-view="table"] .qbt-cell-progre
                 set('qbt-vpn-state', QBT_I18N.vpn['state_' + state]);
                 var address = document.getElementById('qbt-vpn-address');
                 address.hidden = !d.public_ip;
-                if (address.hidden) address.open = false;
+                if (address.hidden || d.public_ip !== document.getElementById('qbt-vpn-ip').textContent) address.open = false;
                 document.getElementById('qbt-vpn-ports').hidden = !d.show_ports;
                 var errEl = document.getElementById('qbt-vpn-error');
                 if (errEl) {

@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
-- The qBittorrent VPN card shows connection status, keeps the public IP collapsed by default and hides ports when forwarding is unused.
+- The qBittorrent VPN card shows connection status, hides the public IP behind a clickable blurred placeholder and hides ports when forwarding is unused.
 
 ## [1.4.0] - 2026-12-19
 
