@@ -5825,6 +5825,10 @@ flash:
   csrf:
     invalid: "Token CSRF non valido."
 vpn_card:
+  state_connected: Connessa
+  state_disconnected: Disconnessa
+  state_unknown: Non verificata
+  public_ip: IP pubblico
   label: "VPN"
   connected: "Connesso a Gluetun"
   error_auth: "Accesso rifiutato"

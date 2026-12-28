@@ -68,6 +68,12 @@ class QBittorrentController extends AbstractController
     #[Route('/api/vpn', name: 'api_vpn', methods: ['GET'])]
     public function apiVpn(): JsonResponse
     {
+        return $this->json($this->vpnCard());
+    }
+
+    /** Use the same summary for the initial render and subsequent polls. */
+    private function vpnCard(): array
+    {
         $summary    = $this->gluetun->getSummary();
         $listenPort = null;
         try { $listenPort = $this->qbt->getListenPort(); } catch (\Throwable $e) {
@@ -80,10 +86,19 @@ class QBittorrentController extends AbstractController
             $portSync = $fwdPort === $listenPort;
         }
 
-        return $this->json(array_merge($summary, [
-            'qbt_port'  => $listenPort,
-            'port_sync' => $portSync,
-        ]));
+        // A public IP alone doesn't tell us whether the tunnel is running.
+        $state = match ($summary['status'] ?? null) {
+            'running' => !empty($summary['public_ip']) ? 'connected' : 'unknown',
+            'stopped', 'disconnected' => 'disconnected',
+            default => 'unknown',
+        };
+
+        return array_merge($summary, [
+            'state'      => $state,
+            'show_ports' => $fwdPort !== null || isset($summary['port_error']),
+            'qbt_port'   => $listenPort,
+            'port_sync'  => $portSync,
+        ]);
     }
 
     // ══════════════════════════════════════════════════════════════════════════
@@ -119,17 +134,7 @@ class QBittorrentController extends AbstractController
         // VPN (Gluetun) + qBit port — non-blocking, graceful failure
         $vpn = null;
         try {
-            $summary = $this->gluetun->getSummary();
-            $listenPort = null;
-            try { $listenPort = $this->qbt->getListenPort(); } catch (\Throwable $e) {
-                $this->logger->warning('QBittorrent getListenPort failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
-            }
-            $vpn = array_merge($summary, [
-                'qbt_port'  => $listenPort,
-                'port_sync' => ($summary['forwarded_port'] ?? null) !== null && $listenPort !== null
-                    ? ($summary['forwarded_port'] === $listenPort)
-                    : null,
-            ]);
+            $vpn = $this->vpnCard();
         } catch (\Throwable $e) {
             $this->logger->warning('Gluetun summary failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
         }
