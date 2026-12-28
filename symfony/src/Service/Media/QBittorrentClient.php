@@ -601,6 +601,12 @@ class QBittorrentClient implements ResetInterface
         return $this->getRaw('/api/v2/app/version', [], $sid);
     }
 
+    public function getBaseUrl(): string
+    {
+        $this->ensureConfig();
+        return rtrim($this->baseUrl, '/');
+    }
+
     public function getPreferences(): ?array
     {
         $sid = $this->login();

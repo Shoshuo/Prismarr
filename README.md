@@ -114,6 +114,7 @@ queued for later.
 - **Dashboard:** hero spotlight, upcoming releases, pending Seerr requests, live service health, watchlist, trending and latest additions. Paints instantly, each widget hydrates on its own.
 - **Downloads:** full qBittorrent dashboard (server-side pagination, sorting, filters, drag-and-drop upload), Deluge and Transmission pages, and dedicated SABnzbd and NZBGet pages, plus an optional Transmission dashboard widget. Optional Gluetun integration.
 - **Search:** one box for movies, series and people, typo-tolerant with a Google-style "did you mean", inline filters (type, genre, rating, sort, hide what you have), a large best-match card and each result's library status. With the box empty: trending movie and series banners, recommendations from your library, trending rows, plus the watchlist and an explorer.
+- **VPN status:** With Gluetun, the qBittorrent card shows connection status. Click the blurred address or eye icon to show or hide your public IP.
 - **Plex activity (Tautulli):** optional read-only page (now playing, watch stats, graphs, history) plus a "Current Plex activity" dashboard widget. The API key stays server-side and responses are sanitised.
 - **Subtitles (Bazarr):** optional admin-only page with Wanted / Movies / Series / History views, plus a per-title subtitle badge on the Films and Series pages, in the quick-look modal and in `Ctrl+K` results — click a badge to search and download a subtitle without leaving Prismarr. Refreshes happen off the request path, so the badges cost nothing to render.
 - **Tracearr:** optional read-only page for Plex / Jellyfin / Emby activity (now playing, overview stats, graphs, history, users) via Tracearr's public API. The API key stays server-side and responses are sanitised.
@@ -229,6 +230,25 @@ Two framework-level secrets - `APP_SECRET` and `MERCURE_JWT_SECRET` - are
 auto-generated on first boot and persisted inside the volume at
 `var/data/.env.local`. They never leave the volume; you don't have to set,
 rotate or back them up manually.
+
+### NordVPN WireGuard status (optional)
+
+If qBittorrent and an HTTP proxy share the same NordVPN WireGuard tunnel, set this
+under the Prismarr service's Compose `environment` and recreate the container.
+
+```yaml
+PRISMARR_NORD_WIREGUARD: '{"http://qbittorrent:8080":{"interface":"wg0","proxy":"http://qbittorrent:8118"}}'
+```
+
+Use the qBittorrent URL from Settings without a trailing slash, its bound interface
+and a trusted HTTP proxy on that tunnel. Each URL can have its own entry.
+Gluetun takes priority, even when unreachable. Unlisted clients make no Nord requests.
+
+On page load and every 30 seconds while open, Prismarr checks the interface and
+queries Nord's IP insights endpoint through the proxy. Connected means the binding
+matches and Nord reports a protected proxy exit. This does not test the WireGuard
+handshake or the kill switch. An interface mismatch or unprotected exit shows
+Disconnected. An inconclusive check shows Unverified.
 
 ### Environment variables (optional)
 

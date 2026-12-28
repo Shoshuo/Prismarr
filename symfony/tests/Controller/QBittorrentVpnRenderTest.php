@@ -6,6 +6,7 @@ use App\Controller\SetupController;
 use App\Entity\Setting;
 use App\Entity\User;
 use App\Service\Media\GluetunClient;
+use App\Service\Media\NordWireGuardStatus;
 use App\Service\Media\QBittorrentClient;
 use Doctrine\ORM\Tools\SchemaTool;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
@@ -55,7 +56,8 @@ class QBittorrentVpnRenderTest extends WebTestCase
         $qbt->method('getStats')->willReturn([]);
         $qbt->method('getCategories')->willReturn([]);
         $qbt->method('getTags')->willReturn([]);
-        $qbt->method('getListenPort')->willReturn(6881);
+        $qbt->method('getPreferences')->willReturn(['listen_port' => 6881, 'current_network_interface' => 'wg0']);
+        $qbt->method('getBaseUrl')->willReturn('http://qbt.test:8080');
         static::getContainer()->set(QBittorrentClient::class, $qbt);
 
         $gluetun = $this->createMock(GluetunClient::class);
@@ -137,6 +139,38 @@ class QBittorrentVpnRenderTest extends WebTestCase
         $this->assertSelectorTextSame('#qbt-vpn-error', 'Gluetun error (HTTP 502)');
     }
 
+    public function testWireGuardCardAndPoll(): void
+    {
+        $this->boot(['configured' => false] + self::NO_IP);
+        $nord = $this->getMockBuilder(NordWireGuardStatus::class)
+            ->setConstructorArgs(['{"http://qbt.test:8080":{"interface":"wg0","proxy":"http://qbt.test:8118"}}'])
+            ->onlyMethods(['probe'])->getMock();
+        $nord->expects($this->exactly(2))->method('probe')->with('http://qbt.test:8118')
+            ->willReturn(['protected' => true, 'ip' => '203.0.113.7', 'country_code' => 'US']);
+        static::getContainer()->set(NordWireGuardStatus::class, $nord);
+
+        $this->client->request('GET', '/qbittorrent');
+        $this->assertSelectorTextSame('#qbt-vpn-provider', 'NordVPN · WireGuard');
+        $this->assertSelectorTextSame('#qbt-vpn-state', 'Connected');
+        $this->assertSelectorExists('#qbt-vpn-address:not([open])');
+        $this->assertSelectorExists('#qbt-vpn-ports[hidden]');
+        $this->client->request('GET', '/qbittorrent/api/vpn');
+        $data = json_decode($this->client->getResponse()->getContent(), true);
+        $this->assertSame('connected', $data['state']);
+        $this->assertSame('US', $data['country']);
+        $this->assertSame(6881, $data['qbt_port']);
+    }
+
+    public function testGluetunFailureDoesNotFallBackToNord(): void
+    {
+        $this->boot(['configured' => true, 'error' => 'auth', 'http' => 401] + self::NO_IP);
+        $nord = $this->createMock(NordWireGuardStatus::class);
+        $nord->expects($this->never())->method('summaryFor');
+        static::getContainer()->set(NordWireGuardStatus::class, $nord);
+        $this->client->request('GET', '/qbittorrent');
+        $this->assertSelectorTextSame('#qbt-vpn-error', 'Login refused');
+    }
+
     public function testHealthyCardHidesTheReason(): void
     {
         $this->boot(self::UP);
@@ -148,6 +182,31 @@ class QBittorrentVpnRenderTest extends WebTestCase
         $this->assertNotNull($crawler->filter('#qbt-vpn-error')->attr('hidden'));
         $this->assertNull($crawler->filter('#qbt-vpn-loc')->attr('hidden'));
         $this->assertNull($crawler->filter('#qbt-vpn-dot')->attr('title'));
+        $this->assertSelectorTextSame('#qbt-vpn-state', 'Connected');
+        $this->assertSelectorExists('#qbt-vpn-address:not([open]):not([hidden])');
+        $this->assertSelectorTextSame('#qbt-vpn-address summary .ip-mask[aria-hidden="true"]', '000.000.00.000');
+        $this->assertSelectorExists('#qbt-vpn-ports:not([hidden])');
         $this->assertSelectorTextSame('#qbt-vpn-ip', '203.0.113.7');
+    }
+
+    public function testStoppedTunnelWithAnIpAndNoForwarding(): void
+    {
+        $this->boot(['status' => 'stopped', 'forwarded_port' => null] + self::UP);
+        $this->client->request('GET', '/qbittorrent');
+
+        $this->assertSelectorTextSame('#qbt-vpn-state', 'Disconnected');
+        $this->assertSelectorExists('#qbt-vpn-ports[hidden]');
+    }
+
+    public function testPollWithOnlyAnIpKeepsPortDiagnostics(): void
+    {
+        $this->boot(['status' => null, 'forwarded_port' => null, 'port_error' => 'auth'] + self::UP);
+        $this->client->request('GET', '/qbittorrent/api/vpn');
+
+        $this->assertResponseIsSuccessful();
+        $data = json_decode($this->client->getResponse()->getContent(), true);
+        $this->assertSame('unknown', $data['state']);
+        $this->assertTrue($data['show_ports']);
+        $this->assertSame('auth', $data['port_error']);
     }
 }
