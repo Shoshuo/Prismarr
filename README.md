@@ -231,6 +231,25 @@ auto-generated on first boot and persisted inside the volume at
 `var/data/.env.local`. They never leave the volume; you don't have to set,
 rotate or back them up manually.
 
+### NordVPN WireGuard status (optional)
+
+If qBittorrent and an HTTP proxy share the same NordVPN WireGuard tunnel, set this
+under the Prismarr service's Compose `environment` and recreate the container.
+
+```yaml
+PRISMARR_NORD_WIREGUARD: '{"http://qbittorrent:8080":{"interface":"wg0","proxy":"http://qbittorrent:8118"}}'
+```
+
+Use the qBittorrent URL from Settings without a trailing slash, its bound interface
+and a trusted HTTP proxy on that tunnel. Each URL can have its own entry.
+Gluetun takes priority, even when unreachable. Unlisted clients make no Nord requests.
+
+On page load and every 30 seconds while open, Prismarr checks the interface and
+queries Nord's IP insights endpoint through the proxy. Connected means the binding
+matches and Nord reports a protected proxy exit. This does not test the WireGuard
+handshake or the kill switch. An interface mismatch or unprotected exit shows
+Disconnected. An inconclusive check shows Unverified.
+
 ### Environment variables (optional)
 
 | Variable | Default | Purpose |

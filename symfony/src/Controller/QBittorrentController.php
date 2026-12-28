@@ -5,6 +5,7 @@ namespace App\Controller;
 use App\Controller\Concerns\ApiClientErrorTrait;
 use App\Service\ConfigService;
 use App\Service\Media\GluetunClient;
+use App\Service\Media\NordWireGuardStatus;
 use App\Service\Media\QBittorrentClient;
 use App\Service\Media\TorrentResolverService;
 use Psr\Log\LoggerInterface;
@@ -66,19 +67,25 @@ class QBittorrentController extends AbstractController
     }
 
     #[Route('/api/vpn', name: 'api_vpn', methods: ['GET'])]
-    public function apiVpn(): JsonResponse
+    public function apiVpn(NordWireGuardStatus $nord): JsonResponse
     {
-        return $this->json($this->vpnCard());
+        return $this->json($this->vpnCard($nord));
     }
 
     /** Use the same summary for the initial render and subsequent polls. */
-    private function vpnCard(): array
+    private function vpnCard(NordWireGuardStatus $nord): array
     {
-        $summary    = $this->gluetun->getSummary();
-        $listenPort = null;
-        try { $listenPort = $this->qbt->getListenPort(); } catch (\Throwable $e) {
-            $this->logger->warning('QBittorrent getListenPort failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
+        $summary = $this->gluetun->getSummary();
+        $prefs = null;
+        try {
+            $prefs = $this->qbt->getPreferences();
+            if (!($summary['configured'] ?? true)) {
+                $summary = $nord->summaryFor($this->qbt, $prefs['current_network_interface'] ?? null) ?? $summary;
+            }
+        } catch (\Throwable $e) {
+            $this->logger->warning('qBittorrent VPN status unavailable', ['exception' => $e::class]);
         }
+        $listenPort = isset($prefs['listen_port']) ? (int) $prefs['listen_port'] : null;
 
         $fwdPort  = $summary['forwarded_port'] ?? null;
         $portSync = null; // null = unknown, true = match, false = out-of-sync
@@ -106,7 +113,7 @@ class QBittorrentController extends AbstractController
     // ══════════════════════════════════════════════════════════════════════════
 
     #[Route('', name: 'index')]
-    public function index(): Response
+    public function index(NordWireGuardStatus $nord): Response
     {
         $torrents   = [];
         $stats      = [];
@@ -134,7 +141,7 @@ class QBittorrentController extends AbstractController
         // VPN (Gluetun) + qBit port — non-blocking, graceful failure
         $vpn = null;
         try {
-            $vpn = $this->vpnCard();
+            $vpn = $this->vpnCard($nord);
         } catch (\Throwable $e) {
             $this->logger->warning('Gluetun summary failed', ['exception' => $e::class, 'message' => $e->getMessage()]);
         }

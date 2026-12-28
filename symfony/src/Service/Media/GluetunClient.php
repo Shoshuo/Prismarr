@@ -250,6 +250,7 @@ class GluetunClient implements ResetInterface
         $status = $this->getVpnStatus();
         $port   = $this->getForwardedPort();
         return [
+            'configured'     => $this->baseUrl !== null && $this->baseUrl !== '',
             'ok'             => $ip !== null,
             'error'          => $ip === null ? ($this->publicIpFailure['error'] ?? null) : null,
             'http'           => $ip === null ? ($this->publicIpFailure['http'] ?? null) : null,
