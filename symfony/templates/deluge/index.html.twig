@@ -388,15 +388,15 @@ body[data-bs-theme="dark"] .qbt-torrent-list[data-view="table"] .qbt-cell-progre
     </div>
     {% if vpn ?? null %}
     {# Card VPN Gluetun + Ports — refreshed every 30 s by refreshVpn().
-       vpn.error says why Gluetun gave no IP: auth (401/403) | unreachable | http. #}
+       vpn.problem says why the VPN isn't up, see GluetunClient::problemOf(). #}
     {% import '_gluetun_reason.html.twig' as gr %}
-    {% set vpn_err = vpn.error ?? null %}
+    {% set vpn_err = vpn.problem ?? null %}
     <div class="col-12 col-md-6 {{ stat_col }}">
         <div class="card card-sm qbt-stat-card qbt-vpn-card" id="deluge-vpn-card"><div class="card-body">
             <div class="d-flex align-items-start justify-content-between">
                 <div style="min-width:0;flex:1;">
                     <div class="stat-lbl d-flex align-items-center gap-1">
-                        <span class="qbt-vpn-dot {{ vpn.ok ? 'connected' : 'disconnected' }}" id="deluge-vpn-dot" title="{{ gr.hint(vpn) }}"></span>
+                        <span class="qbt-vpn-dot {{ vpn_err == 'no_ip' ? 'unknown' : (vpn_err ? 'disconnected' : 'connected') }}" id="deluge-vpn-dot" title="{{ gr.hint(vpn) }}"></span>
                         <span>{{ 'deluge.vpn.label'|trans }}</span>
                         {# Truncated: provider names like "AS212238 Datacamp Limited" wrapped the label row. #}
                         <span id="deluge-vpn-provider" class="text-truncate" title="{{ vpn.organization ?? '' }}" style="font-size:.6rem;color:var(--tblr-text-secondary);text-transform:none;letter-spacing:0;font-weight:500;min-width:0;max-width:10rem;">{{ vpn.organization ?? '—' }}</span>
@@ -877,6 +877,10 @@ body[data-bs-theme="dark"] .qbt-torrent-list[data-view="table"] .qbt-cell-progre
             connected:             {{ 'vpn_card.connected'|trans|json_encode|raw }},
             error_auth:            {{ 'vpn_card.error_auth'|trans|json_encode|raw }},
             error_unreachable:     {{ 'vpn_card.error_unreachable'|trans|json_encode|raw }},
+            error_stopped:         {{ 'vpn_card.error_stopped'|trans|json_encode|raw }},
+            error_no_ip:           {{ 'vpn_card.error_no_ip'|trans|json_encode|raw }},
+            hint_stopped:          {{ 'vpn_card.hint_stopped'|trans|json_encode|raw }},
+            hint_no_ip:            {{ 'vpn_card.hint_no_ip'|trans|json_encode|raw }},
             error_http:            {{ 'vpn_card.error_http'|trans|json_encode|raw }},
             hint_auth:             {{ 'vpn_card.hint_auth'|trans|json_encode|raw }},
             hint_unreachable:      {{ 'vpn_card.hint_unreachable'|trans|json_encode|raw }},
@@ -1039,14 +1043,14 @@ body[data-bs-theme="dark"] .qbt-torrent-list[data-view="table"] .qbt-cell-progre
                     var el = document.getElementById(id);
                     if (el) el.textContent = (val === null || val === undefined || val === '') ? '—' : val;
                 }
-                // Why there is no IP: auth (401/403) | unreachable | http (other code).
-                var errKind = d.error === 'auth' || d.error === 'unreachable' ? d.error : (d.error ? 'http' : null);
+                // Why the VPN isn't up, see GluetunClient::problemOf().
+                var errKind = d.problem || null;
                 var code = d.http === null || d.http === undefined ? '' : d.http;
                 var hint = errKind ? tpl(QBT_I18N.vpn['hint_' + errKind], { CODE: code }) : '';
                 var dot = document.getElementById('deluge-vpn-dot');
                 if (dot) {
-                    dot.className = 'qbt-vpn-dot ' + (d.ok ? 'connected' : 'disconnected');
-                    dot.title = errKind ? hint : QBT_I18N.vpn.connected;
+                    dot.className = 'qbt-vpn-dot ' + (errKind === 'no_ip' ? 'unknown' : (d.ok && !errKind ? 'connected' : 'disconnected'));
+                    dot.title = errKind ? hint : (d.ok ? QBT_I18N.vpn.connected : '');
                 }
                 var errEl = document.getElementById('deluge-vpn-error');
                 var locEl = document.getElementById('deluge-vpn-loc');

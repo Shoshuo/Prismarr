@@ -82,7 +82,8 @@ class UsenetController extends AbstractController
         if ($this->gluetun === null || ($this->config->get('gluetun_url') ?? '') === '') {
             return null;
         }
-        return ['configured' => true] + $this->gluetun->getSummary();
+        $summary = $this->gluetun->getSummary();
+        return ['configured' => true, 'problem' => GluetunClient::problemOf($summary)] + $summary;
     }
 
     /** Polled every 30 s by the VPN strip. */

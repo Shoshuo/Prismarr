@@ -5,6 +5,11 @@ All notable changes to Prismarr are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **A stopped VPN no longer shows a green dot on the Deluge and Usenet pages.** Gluetun drops its public IP when the tunnel goes down but still answers, and both pages took any answer for a working VPN. They now show a red dot with "VPN not running", or a grey one with "No public IP yet" while there is no address. EN + FR + IT.
+
 ## [1.4.0] - 2026-12-19
 
 ### Added

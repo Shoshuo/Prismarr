@@ -128,6 +128,33 @@ class UsenetVpnCardTest extends AbstractWebTestCase
         $this->assertStringContainsString('/v1/publicip/ip', $hint);
     }
 
+    /** @return iterable<string, array{array<string, mixed>, string, string, string}> */
+    public static function notConnected(): iterable
+    {
+        // Gluetun clears its address when the tunnel goes down, but still answers the IP route with 200.
+        yield 'stopped'    => [['status' => 'stopped', 'public_ip' => '', 'country' => null, 'city' => null], 'disconnected', 'stopped', 'VPN not running'];
+        yield 'no address' => [['public_ip' => '', 'country' => null, 'city' => null], 'unknown', 'no_ip', 'No public IP yet'];
+    }
+
+    /** @param array<string, mixed> $change */
+    #[DataProvider('notConnected')]
+    public function testAVpnThatIsNotConnectedIsNeverGreen(array $change, string $dot, string $problem, string $text): void
+    {
+        $this->arrange($change + self::SUMMARY);
+        $this->client->disableReboot(); // keeps the mocks for the second request
+
+        $this->client->request('GET', '/usenet/sabnzbd');
+        $this->assertResponseIsSuccessful();
+        $this->assertSelectorNotExists('#usenet-vpn-dot.connected');
+        $this->assertSelectorExists('#usenet-vpn-dot.' . $dot);
+        $this->assertSelectorTextSame('#usenet-vpn-error', $text);
+        $this->assertNull($this->client->getCrawler()->filter('#usenet-vpn-error')->attr('hidden'));
+        $this->assertNotNull($this->client->getCrawler()->filter('#usenet-vpn-loc')->attr('hidden'));
+
+        $this->client->request('GET', '/usenet/sabnzbd/api/vpn');
+        $this->assertSame($problem, json_decode((string) $this->client->getResponse()->getContent(), true)['problem']);
+    }
+
     public function testNoStripWithoutGluetun(): void
     {
         $this->arrange(null);

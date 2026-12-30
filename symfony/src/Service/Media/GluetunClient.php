@@ -266,6 +266,28 @@ class GluetunClient implements ResetInterface
     }
 
     /**
+     * Why the VPN isn't known to be up, null when it is. `ok` only means that
+     * Gluetun answered the IP route: it clears its address when the tunnel goes
+     * down and still answers 200. A status route the role refuses (null) is no
+     * problem as long as there is an address.
+     *
+     * @param array<string, mixed> $summary getSummary()
+     * @return 'auth'|'unreachable'|'http'|'stopped'|'no_ip'|null
+     */
+    public static function problemOf(array $summary): ?string
+    {
+        $error = $summary['error'] ?? null;
+        if (!($summary['ok'] ?? false)) {
+            return in_array($error, ['auth', 'http'], true) ? $error : 'unreachable';
+        }
+        $status = $summary['status'] ?? null;
+        if (is_string($status) && $status !== '' && $status !== 'running') {
+            return 'stopped';
+        }
+        return ($summary['public_ip'] ?? '') === '' ? 'no_ip' : null;
+    }
+
+    /**
      * @return array{error: string, http: ?int}
      */
     private static function classifyFailure(bool $transportFailed, int $code): array

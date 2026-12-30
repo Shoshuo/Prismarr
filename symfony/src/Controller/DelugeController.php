@@ -56,6 +56,7 @@ class DelugeController extends AbstractController
 
         return array_merge($summary, [
             'configured'  => true,
+            'problem'     => GluetunClient::problemOf($summary),
             'deluge_port' => $delugePort,
             'port_sync'   => $forwarded !== null && $delugePort !== null ? $forwarded === $delugePort : null,
         ]);
