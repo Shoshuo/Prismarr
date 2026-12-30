@@ -193,10 +193,10 @@ body[data-bs-theme="dark"] .usenet-view-switcher { background:rgba(255,255,255,.
        client is unreachable, since a dead VPN is a common reason) ──────── #}
 {% if vpn ?? null %}
   {% import '_gluetun_reason.html.twig' as gr %}
-  {% set vpn_err = vpn.error ?? null %}
+  {% set vpn_err = vpn.problem ?? null %}
   <div class="card card-sm mb-3 usenet-vpn" id="usenet-vpn-card" data-vpn-url="{{ path('app_usenet_api_vpn', {client: client}) }}">
     <div class="card-body py-2 d-flex align-items-center flex-wrap gap-2">
-      <span class="qbt-vpn-dot {{ vpn.ok ? 'connected' : 'disconnected' }}" id="usenet-vpn-dot" title="{{ gr.hint(vpn) }}"></span>
+      <span class="qbt-vpn-dot {{ vpn_err == 'no_ip' ? 'unknown' : (vpn_err ? 'disconnected' : 'connected') }}" id="usenet-vpn-dot" title="{{ gr.hint(vpn) }}"></span>
       <span class="stat-lbl">{{ 'vpn_card.label'|trans }}</span>
       <span class="usenet-vpn-ip" id="usenet-vpn-ip">{{ vpn.public_ip ?? '—' }}</span>
       <span id="usenet-vpn-loc"{% if vpn_err %} hidden{% endif %}><span id="usenet-vpn-country">{{ vpn.country ?? '—' }}</span> · <span id="usenet-vpn-city">{{ vpn.city ?? '—' }}</span></span>
@@ -438,6 +438,10 @@ body[data-bs-theme="dark"] .usenet-view-switcher { background:rgba(255,255,255,.
     connected:         {{ 'vpn_card.connected'|trans|json_encode|raw }},
     error_auth:        {{ 'vpn_card.error_auth'|trans|json_encode|raw }},
     error_unreachable: {{ 'vpn_card.error_unreachable'|trans|json_encode|raw }},
+    error_stopped:     {{ 'vpn_card.error_stopped'|trans|json_encode|raw }},
+    error_no_ip:       {{ 'vpn_card.error_no_ip'|trans|json_encode|raw }},
+    hint_stopped:      {{ 'vpn_card.hint_stopped'|trans|json_encode|raw }},
+    hint_no_ip:        {{ 'vpn_card.hint_no_ip'|trans|json_encode|raw }},
     error_http:        {{ 'vpn_card.error_http'|trans|json_encode|raw }},
     hint_auth:         {{ 'vpn_card.hint_auth'|trans|json_encode|raw }},
     hint_unreachable:  {{ 'vpn_card.hint_unreachable'|trans|json_encode|raw }},
@@ -457,15 +461,15 @@ body[data-bs-theme="dark"] .usenet-view-switcher { background:rgba(255,255,255,.
           var e = el(id);
           if (e) e.textContent = (val === null || val === undefined || val === '') ? '—' : val;
         }
-        // Why there is no IP: auth (401/403) | unreachable | http (other code).
-        var kind = d.error === 'auth' || d.error === 'unreachable' ? d.error : (d.error ? 'http' : null);
+        // Why the VPN isn't up, see GluetunClient::problemOf().
+        var kind = d.problem || null;
         var code = d.http === null || d.http === undefined ? '' : String(d.http);
         function withCode(t) { return String(t == null ? '' : t).split('__CODE__').join(code); }
         var hint = kind ? withCode(VPN_I18N['hint_' + kind]) : '';
         var dot = el('usenet-vpn-dot');
         if (dot) {
-          dot.className = 'qbt-vpn-dot ' + (d.ok ? 'connected' : 'disconnected');
-          dot.title = kind ? hint : VPN_I18N.connected;
+          dot.className = 'qbt-vpn-dot ' + (kind === 'no_ip' ? 'unknown' : (d.ok && !kind ? 'connected' : 'disconnected'));
+          dot.title = kind ? hint : (d.ok ? VPN_I18N.connected : '');
         }
         var err = el('usenet-vpn-error');
         if (err) {

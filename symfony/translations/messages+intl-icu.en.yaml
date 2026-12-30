@@ -5833,6 +5833,10 @@ vpn_card:
   error_auth: 'Login refused'
   error_unreachable: 'Gluetun unreachable'
   error_http: 'Gluetun error (HTTP __CODE__)'
+  error_stopped: "VPN not running"
+  error_no_ip: "No public IP yet"
+  hint_stopped: "Gluetun answers, but its VPN is not running. Check the Gluetun container and its log."
+  hint_no_ip: "Gluetun answers but gives no public IP address yet."
   hint_auth: 'Gluetun answered HTTP __CODE__. Check the username and password (or API key) in Settings → Gluetun, and that the Gluetun role allows GET /v1/publicip/ip, /v1/vpn/status and /v1/portforward.'
   hint_unreachable: 'Prismarr could not connect to Gluetun. Check the Gluetun URL in Settings (usually http://gluetun:8000) and that the control server port is reachable from Prismarr.'
   hint_http: 'Gluetun answered HTTP __CODE__ to the public IP request.'

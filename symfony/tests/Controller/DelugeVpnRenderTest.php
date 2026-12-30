@@ -167,6 +167,30 @@ class DelugeVpnRenderTest extends WebTestCase
         $this->assertStringContainsString('URL', (string) $this->client->getCrawler()->filter('#deluge-vpn-error')->attr('title'));
     }
 
+    /** @return iterable<string, array{array<string, mixed>, string, string, string}> */
+    public static function notConnected(): iterable
+    {
+        // Gluetun clears its address when the tunnel goes down, but still answers the IP route with 200.
+        yield 'stopped'    => [['status' => 'stopped', 'public_ip' => '', 'country' => null, 'city' => null], 'disconnected', 'stopped', 'VPN not running'];
+        yield 'no address' => [['public_ip' => '', 'country' => null, 'city' => null], 'unknown', 'no_ip', 'No public IP yet'];
+    }
+
+    /** @param array<string, mixed> $change */
+    #[DataProvider('notConnected')]
+    public function testAVpnThatIsNotConnectedIsNeverGreen(array $change, string $dot, string $problem, string $text): void
+    {
+        $this->boot(true, summary: $change + self::SUMMARY);
+
+        $this->client->request('GET', '/deluge');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSelectorNotExists('#deluge-vpn-dot.connected');
+        $this->assertSelectorExists('#deluge-vpn-dot.' . $dot);
+        $this->assertSelectorTextSame('#deluge-vpn-error', $text);
+        $this->assertNull($this->client->getCrawler()->filter('#deluge-vpn-error')->attr('hidden'));
+        $this->assertNotNull($this->client->getCrawler()->filter('#deluge-vpn-loc')->attr('hidden'));
+    }
+
     public function testHealthyCardHidesTheReason(): void
     {
         $this->boot(true);

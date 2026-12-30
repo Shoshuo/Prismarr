@@ -5,6 +5,7 @@ namespace App\Tests\Service\Media;
 use App\Service\ConfigService;
 use App\Service\Media\GluetunClient;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
@@ -339,5 +340,29 @@ class GluetunClientTest extends TestCase
                 'Gluetun does not have /v1/wireguard/* control endpoints.'
             );
         }
+    }
+
+    /** @return iterable<string, array{array<string, mixed>, ?string}> */
+    public static function problems(): iterable
+    {
+        $up = ['ok' => true, 'error' => null, 'status' => 'running', 'public_ip' => '203.0.113.7'];
+        yield 'connected'                       => [$up, null];
+        yield 'status route refused, has an IP' => [['status' => null] + $up, null];
+        // Gluetun clears its address when the tunnel goes down and still answers 200.
+        yield 'stopped'                         => [['status' => 'stopped', 'public_ip' => ''] + $up, 'stopped'];
+        yield 'starting'                        => [['status' => 'starting', 'public_ip' => ''] + $up, 'stopped'];
+        yield 'stopped, old address'            => [['status' => 'stopped'] + $up, 'stopped'];
+        yield 'running, no address yet'         => [['public_ip' => ''] + $up, 'no_ip'];
+        yield 'login refused'                   => [['ok' => false, 'error' => 'auth', 'status' => null, 'public_ip' => null], 'auth'];
+        yield 'unreachable'                     => [['ok' => false, 'error' => 'unreachable', 'status' => null, 'public_ip' => null], 'unreachable'];
+        yield 'HTTP error'                      => [['ok' => false, 'error' => 'http', 'http' => 500, 'status' => 'running', 'public_ip' => null], 'http'];
+        yield 'answer without a reason'         => [['ok' => false], 'unreachable'];
+    }
+
+    /** @param array<string, mixed> $summary */
+    #[DataProvider('problems')]
+    public function testProblemOf(array $summary, ?string $expected): void
+    {
+        $this->assertSame($expected, GluetunClient::problemOf($summary));
     }
 }
